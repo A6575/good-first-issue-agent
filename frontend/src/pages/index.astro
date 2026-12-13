@@ -1,0 +1,345 @@
+---
+import SearchForm from "../components/SearchForm.astro";
+import IssueCard from "../components/IssueCard.astro";
+import "../styles/global.css";
+import idleSheet from "../assets/sprites/gfi-agent-idle-sheet.svg";
+import thinkingSheet from "../assets/sprites/gfi-agent-thinking-sheet.svg";
+import foundSheet from "../assets/sprites/gfi-agent-found-sheet.svg";
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>good-first-issue-agent · busca tu primer issue</title>
+    <meta
+      name="description"
+      content="Recomendaciones de issues reales de GitHub para empezar a contribuir. Filtra por tus habilidades y tu lenguaje."
+    />
+    <link rel="icon" href={`${import.meta.env.BASE_URL}favicon.svg`} type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap"
+    />
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="site-header">
+        <div class="site-header__text">
+          <h1>good-first-issue-agent</h1>
+          <p>agente + caché · $0/mes</p>
+        </div>
+        <div
+          class="agent__sprite"
+          id="agent-sprite"
+          data-state="idle"
+          aria-hidden="true"
+          style={`--sheet-idle:url(${idleSheet.src});--sheet-thinking:url(${thinkingSheet.src});--sheet-found:url(${foundSheet.src});`}
+        >
+        </div>
+      </header>
+
+      <main>
+        <div class="intro">
+          <p><span aria-hidden="true">#</span> Dime qué sabes y te busco un issue para empezar hoy.</p>
+          <p>
+            Salen issues reales de GitHub, sin responsable y con el repositorio activo. Cada
+            tarjeta trae el motivo de la recomendación.
+          </p>
+        </div>
+
+        <SearchForm />
+
+        <p id="status" class="status" role="status">
+          <span id="status-text">comprobando el agente en vivo…</span>
+          <span class="caret" id="status-caret" aria-hidden="true" hidden></span>
+        </p>
+
+        <ul id="results" class="results" aria-label="Recomendaciones" tabindex="-1"></ul>
+      </main>
+
+      <footer class="site-footer">
+        <p>
+          Datos de la API de GitHub. Si la API en Render está dormida, la primera búsqueda puede
+          tardar hasta un minuto.
+        </p>
+      </footer>
+    </div>
+
+    <template id="card-template">
+      <li><IssueCard /></li>
+    </template>
+
+    <script>
+      import { ApiError, checkHealth, recommend } from "../lib/api";
+
+      const form = document.querySelector<HTMLFormElement>("#search-form")!;
+      const skillsInput = document.querySelector<HTMLInputElement>("#skills")!;
+      const languageInput = document.querySelector<HTMLInputElement>("#language")!;
+      const languageListbox = document.querySelector<HTMLUListElement>("#language-listbox")!;
+      const languageOptions = Array.from(
+        languageListbox.querySelectorAll<HTMLLIElement>('[role="option"]'),
+      );
+      const agentSprite = document.querySelector<HTMLElement>("#agent-sprite")!;
+      const statusEl = document.querySelector<HTMLElement>("#status")!;
+      const statusText = document.querySelector<HTMLElement>("#status-text")!;
+      const statusCaret = document.querySelector<HTMLElement>("#status-caret")!;
+      const resultsEl = document.querySelector<HTMLUListElement>("#results")!;
+      const template = document.querySelector<HTMLTemplateElement>("#card-template")!;
+      const submitButton = form.querySelector<HTMLButtonElement>(".run")!;
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      function setStatus(text: string, state: "idle" | "busy" | "done" | "error" = "idle") {
+        statusText.textContent = text;
+        statusEl.dataset.state = state;
+        statusCaret.hidden = state !== "busy";
+        agentSprite.dataset.state =
+          state === "busy" ? "thinking" : state === "done" ? "found" : "idle";
+      }
+
+      function clearResults() {
+        resultsEl.replaceChildren();
+      }
+
+      function sleep(ms: number) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      /** Escribe el texto poco a poco. Con movimiento reducido lo pone de golpe. */
+      async function typeText(el: HTMLElement, text: string) {
+        if (reducedMotion.matches) {
+          el.textContent = text;
+          return;
+        }
+        el.textContent = "";
+        const chars = Array.from(text);
+        const step = 1000 / 90; // ~90 caracteres por segundo
+        let next = performance.now();
+        for (let i = 0; i < chars.length; i += 2) {
+          el.textContent += chars.slice(i, i + 2).join("");
+          next += step * 2;
+          const wait = next - performance.now();
+          if (wait > 0) await sleep(wait);
+        }
+      }
+
+      async function showCard(item: {
+        title: string;
+        repo_full_name: string;
+        url: string;
+        labels: string[];
+        why: string;
+        comments_count: number;
+      }) {
+        const node = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+        const set = (field: string, value: string) => {
+          const target = node.querySelector<HTMLElement>(`[data-field="${field}"]`);
+          if (target) target.textContent = value;
+        };
+
+        set("title", item.title);
+        set("repo", item.repo_full_name);
+        set("meta", `${item.comments_count} comentarios`);
+        set("why-text", item.why);
+
+        set("link-title", `: ${item.title}`);
+
+        const link = node.querySelector<HTMLAnchorElement>('[data-field="link"]');
+        if (link) link.href = item.url;
+
+        const labels = node.querySelector<HTMLUListElement>('[data-field="labels"]');
+        if (labels) {
+          if (item.labels.length > 0) {
+            labels.replaceChildren(
+              ...item.labels.map((label) => {
+                const li = document.createElement("li");
+                li.className = "tag";
+                li.textContent = label;
+                return li;
+              }),
+            );
+            labels.hidden = false;
+          } else {
+            labels.replaceChildren();
+            labels.hidden = true;
+          }
+        }
+
+        resultsEl.append(node);
+        const whyEl = node.querySelector<HTMLElement>('[data-field="why"]');
+        if (whyEl) await typeText(whyEl, item.why);
+      }
+
+      let inFlight = false;
+
+      async function run() {
+        if (inFlight) return;
+
+        const skills = skillsInput.value.trim();
+        if (skills.length === 0) {
+          skillsInput.setAttribute("aria-invalid", "true");
+          skillsInput.addEventListener("input", () => skillsInput.removeAttribute("aria-invalid"), {
+            once: true,
+          });
+          skillsInput.focus();
+          setStatus("escribe al menos una habilidad.", "error");
+          return;
+        }
+
+        inFlight = true;
+        submitButton.disabled = true;
+        resultsEl.setAttribute("aria-busy", "true");
+        clearResults();
+        setStatus("consultando GitHub y el agente…", "busy");
+
+        try {
+          const data = await recommend(
+            {
+              skills,
+              language: languageInput.value.trim() || null,
+              limit: 3,
+            },
+            AbortSignal.timeout(120_000),
+          );
+
+          if (data.recommendations.length === 0) {
+            setStatus("no encontré issues para eso. Prueba con otros temas.", "done");
+            return;
+          }
+
+          setStatus("escribiendo recomendaciones…", "busy");
+          statusEl.scrollIntoView({
+            behavior: reducedMotion.matches ? "auto" : "smooth",
+            block: "start",
+          });
+          resultsEl.focus({ preventScroll: true });
+
+          for (const item of data.recommendations) {
+            await showCard(item);
+          }
+
+          setStatus(
+            data.stale ? "listo (algunos motivos vienen de las reglas)." : "listo.",
+            "done",
+          );
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 429) {
+            const wait = error.retryAfter ?? 60;
+            setStatus(`demasiadas búsquedas. Espera ${wait} s y vuelve a intentar.`, "error");
+          } else if (error instanceof ApiError && error.status === 503) {
+            setStatus("GitHub no responde ahora mismo. Prueba en un minuto.", "error");
+          } else if (error instanceof DOMException && error.name === "TimeoutError") {
+            setStatus("la API tardó demasiado. Vuelve a intentarlo.", "error");
+          } else {
+            setStatus("no pude hablar con la API. Revisa tu conexión.", "error");
+          }
+        } finally {
+          inFlight = false;
+          submitButton.disabled = false;
+          resultsEl.setAttribute("aria-busy", "false");
+        }
+      }
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        closeListbox();
+        void run();
+      });
+
+      // Combobox accesible para el selector de lenguaje
+      let activeIndex = -1;
+
+      function visibleOptions(): HTMLLIElement[] {
+        return languageOptions.filter((opt) => !opt.hidden);
+      }
+
+      function setActiveOption(index: number) {
+        const visible = visibleOptions();
+        for (const opt of languageOptions) opt.removeAttribute("data-active");
+        if (index < 0 || index >= visible.length) {
+          activeIndex = -1;
+          return;
+        }
+        activeIndex = index;
+        const target = visible[index];
+        target.setAttribute("data-active", "true");
+        target.scrollIntoView({ block: "nearest" });
+      }
+
+      function filterListbox() {
+        const query = languageInput.value.trim().toLowerCase();
+        let shown = 0;
+        for (const opt of languageOptions) {
+          const match = !query || opt.dataset.value!.toLowerCase().includes(query);
+          const withinLimit = match && shown < 50;
+          opt.hidden = !withinLimit;
+          if (withinLimit) shown++;
+        }
+        setActiveOption(-1);
+        return shown > 0;
+      }
+
+      function openListbox() {
+        if (filterListbox()) {
+          languageListbox.hidden = false;
+          languageInput.setAttribute("aria-expanded", "true");
+        } else {
+          closeListbox();
+        }
+      }
+
+      function closeListbox() {
+        languageListbox.hidden = true;
+        languageInput.setAttribute("aria-expanded", "false");
+        setActiveOption(-1);
+      }
+
+      languageInput.addEventListener("focus", openListbox);
+      languageInput.addEventListener("input", openListbox);
+
+      languageInput.addEventListener("keydown", (event) => {
+        const visible = visibleOptions();
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          if (languageListbox.hidden) openListbox();
+          else setActiveOption(Math.min(activeIndex + 1, visible.length - 1));
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          if (!languageListbox.hidden) setActiveOption(Math.max(activeIndex - 1, 0));
+        } else if (event.key === "Enter" && !languageListbox.hidden && activeIndex >= 0) {
+          event.preventDefault();
+          languageInput.value = visible[activeIndex].dataset.value ?? "";
+          closeListbox();
+        } else if (event.key === "Escape") {
+          closeListbox();
+        }
+      });
+
+      languageListbox.addEventListener("mousedown", (event) => {
+        const option = (event.target as HTMLElement).closest<HTMLLIElement>('[role="option"]');
+        if (!option) return;
+        event.preventDefault();
+        languageInput.value = option.dataset.value ?? "";
+        closeListbox();
+      });
+
+      document.addEventListener("click", (event) => {
+        if (!languageInput.contains(event.target as Node) && !languageListbox.contains(event.target as Node)) {
+          closeListbox();
+        }
+      });
+
+      void (async () => {
+        const alive = await checkHealth(AbortSignal.timeout(5_000));
+        setStatus(
+          alive
+            ? "agente en vivo, listo para buscar."
+            : "el agente en vivo está dormido. La primera búsqueda puede tardar hasta un minuto.",
+        );
+      })();
+    </script>
+  </body>
+</html>

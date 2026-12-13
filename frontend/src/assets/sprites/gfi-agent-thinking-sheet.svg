@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 128" width="512" height="128" role="img" aria-label="GFI Agent thinking sprite sheet (4 frames)">
+  <g id="frame-1" transform="translate(0, 0)">
+    <ellipse cx="64" cy="114" rx="30" ry="5.5" fill="#16132E" opacity="0.28"/>
+    <g transform="translate(0, -2)">
+    <path d="M56 18 L64 9 L72 18 Z" fill="#FF6B4A" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="64" cy="62" r="44" fill="#FFFFFF"/>
+    <circle cx="64" cy="62" r="41" fill="#7C3AED"/>
+    <path d="M32 46 A36 36 0 0 1 96 46" fill="none" stroke="#A78BFA" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+    <path d="M36 82 A34 34 0 0 0 92 82" fill="none" stroke="#5B21B6" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+    <circle cx="64" cy="62" r="29" fill="#16132E"/>
+    <circle cx="64" cy="62" r="26" fill="#231F47" opacity="0.45"/>
+    <g transform="rotate(0 64 62)"><path d="M64 21 A41 41 0 0 1 105 62" fill="none" stroke="#FBBF24" stroke-width="5.5" stroke-linecap="round"/><circle cx="105" cy="62" r="4.5" fill="#FEF08A"/></g>
+    <rect x="47" y="52" width="10" height="11" rx="4.5" fill="#FBBF24"/>
+    <rect x="71" y="52" width="10" height="11" rx="4.5" fill="#FBBF24"/>
+    <circle cx="52" cy="55" r="2" fill="#FFFFFF"/>
+    <circle cx="76" cy="55" r="2" fill="#FFFFFF"/>
+    <circle cx="56" cy="73" r="3.2" fill="#FEF08A" opacity="1"/>
+    <circle cx="64" cy="73" r="2.2" fill="#FF6B4A" opacity="0.55"/>
+    <circle cx="72" cy="73" r="2.2" fill="#FF6B4A" opacity="0.55"/>
+    </g>
+  </g>
+  <g id="frame-2" transform="translate(128, 0)">
+    <ellipse cx="64" cy="114" rx="28" ry="5.5" fill="#16132E" opacity="0.28"/>
+    <g transform="translate(0, -4)">
+    <path d="M56 18 L64 9 L72 18 Z" fill="#FF6B4A" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="64" cy="62" r="44" fill="#FFFFFF"/>
+    <circle cx="64" cy="62" r="41" fill="#7C3AED"/>
+    <path d="M32 46 A36 36 0 0 1 96 46" fill="none" stroke="#A78BFA" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+    <path d="M36 82 A34 34 0 0 0 92 82" fill="none" stroke="#5B21B6" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+    <circle cx="64" cy="62" r="29" fill="#16132E"/>
+    <circle cx="64" cy="62" r="26" fill="#231F47" opacity="0.45"/>
+    <g transform="rotate(90 64 62)"><path d="M64 21 A41 41 0 0 1 105 62" fill="none" stroke="#FBBF24" stroke-width="5.5" stroke-linecap="round"/><circle cx="105" cy="62" r="4.5" fill="#FEF08A"/></g>
+    <rect x="47" y="52" width="10" height="11" rx="4.5" fill="#FBBF24"/>
+    <rect x="71" y="52" width="10" height="11" rx="4.5" fill="#FBBF24"/>
+    <circle cx="52" cy="56.5" r="2" fill="#FFFFFF"/>
+    <circle cx="76" cy="56.5" r="2" fill="#FFFFFF"/>
+    <circle cx="56" cy="73" r="2.2" fill="#FF6B4A" opacity="0.55"/>
+    <circle cx="64" cy="73" r="3.2" fill="#FEF08A" opacity="1"/>
+    <circle cx="72" cy="73" r="2.2" fill="#FF6B4A" opacity="0.55"/>
+    </g>
+  </g>
+  <g id="frame-3" transform="translate(256, 0)">
+    <ellipse cx="64" cy="114" rx="30" ry="5.5" fill="#16132E" opacity="0.28"/>
+    <g transform="translate(0, -2)">
+    <path d="M56 18 L64 9 L72 18 Z" fill="#FF6B4A" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="64" cy="62" r="44" fill="#FFFFFF"/>
+    <circle cx="64" cy="62" r="41" fill="#7C3AED"/>
+    <path d="M32 46 A36 36 0 0 1 96 46" fill="none" stroke="#A78BFA" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+    <path d="M36 82 A34 34 0 0 0 92 82" fill="none" stroke="#5B21B6" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+    <circle cx="64" cy="62" r="29" fill="#16132E"/>
+    <circle cx="64" cy="62" r="26" fill="#231F47" opacity="0.45"/>
+    <g transform="rotate(180 64 62)"><path d="M64 21 A41 41 0 0 1 105 62" fill="none" stroke="#FBBF24" stroke-width="5.5" stroke-linecap="round"/><circle cx="105" cy="62" r="4.5" fill="#FEF08A"/></g>
+    <rect x="47" y="52" width="10" height="11" rx="4.5" fill="#FBBF24"/>
+    <rect x="71" y="52" width="10" height="11" rx="4.5" fill="#FBBF24"/>
+    <circle cx="52" cy="55" r="2" fill="#FFFFFF"/>
+    <circle cx="76" cy="55" r="2" fill="#FFFFFF"/>
+    <circle cx="56" cy="73" r="2.2" fill="#FF6B4A" opacity="0.55"/>
+    <circle cx="64" cy="73" r="2.2" fill="#FF6B4A" opacity="0.55"/>
+    <circle cx="72" cy="73" r="3.2" fill="#FEF08A" opacity="1"/>
+    </g>
+  </g>
+  <g id="frame-4" transform="translate(384, 0)">
+    <ellipse cx="64" cy="114" rx="28" ry="5.5" fill="#16132E" opacity="0.28"/>
+    <g transform="translate(0, -4)">
+    <path d="M56 18 L64 9 L72 18 Z" fill="#FF6B4A" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="64" cy="62" r="44" fill="#FFFFFF"/>
+    <circle cx="64" cy="62" r="41" fill="#7C3AED"/>
+    <path d="M32 46 A36 36 0 0 1 96 46" fill="none" stroke="#A78BFA" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+    <path d="M36 82 A34 34 0 0 0 92 82" fill="none" stroke="#5B21B6" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+    <circle cx="64" cy="62" r="29" fill="#16132E"/>
+    <circle cx="64" cy="62" r="26" fill="#231F47" opacity="0.45"/>
+    <g transform="rotate(270 64 62)"><path d="M64 21 A41 41 0 0 1 105 62" fill="none" stroke="#FBBF24" stroke-width="5.5" stroke-linecap="round"/><circle cx="105" cy="62" r="4.5" fill="#FEF08A"/></g>
+    <rect x="47" y="52" width="10" height="11" rx="4.5" fill="#FBBF24"/>
+    <rect x="71" y="52" width="10" height="11" rx="4.5" fill="#FBBF24"/>
+    <circle cx="52" cy="56.5" r="2" fill="#FFFFFF"/>
+    <circle cx="76" cy="56.5" r="2" fill="#FFFFFF"/>
+    <circle cx="56" cy="73" r="3.2" fill="#FEF08A" opacity="1"/>
+    <circle cx="64" cy="73" r="3.2" fill="#FEF08A" opacity="1"/>
+    <circle cx="72" cy="73" r="2.2" fill="#FF6B4A" opacity="0.55"/>
+    </g>
+  </g>
+</svg>

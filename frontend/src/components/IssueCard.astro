@@ -1,0 +1,51 @@
+---
+type Props = {
+  title?: string;
+  repoFullName?: string;
+  url?: string;
+  labels?: string[];
+  why?: string;
+  commentsCount?: number;
+};
+
+const {
+  title = "",
+  repoFullName = "",
+  url = "#",
+  labels = [],
+  why = "",
+  commentsCount = 0,
+} = Astro.props;
+---
+
+<article class="card">
+  <h3 class="card__title" data-field="title">{title}</h3>
+  <p class="card__repo" data-field="repo">{repoFullName}</p>
+
+  {
+    labels.length > 0 ? (
+      <ul class="tags" data-field="labels">
+        {labels.map((label) => (
+          <li class="tag">{label}</li>
+        ))}
+      </ul>
+    ) : (
+      <ul class="tags" data-field="labels" hidden></ul>
+    )
+  }
+
+  <p class="card__why">
+    <span data-field="why" aria-hidden="true">{why}</span>
+    <span class="visually-hidden" data-field="why-text">{why}</span>
+  </p>
+
+  <footer class="card__foot">
+    <span class="card__meta" data-field="meta">
+      {commentsCount} comentarios
+    </span>
+    <a class="card__link" href={url} data-field="link" target="_blank" rel="noopener noreferrer">
+      Ver issue<span class="visually-hidden" data-field="link-title">: {title}</span>
+      <span aria-hidden="true"> →</span>
+    </a>
+  </footer>
+</article>

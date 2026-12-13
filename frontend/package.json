@@ -1,0 +1,15 @@
+{
+  "name": "good-first-issue-agent-frontend",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "devDependencies": {
+    "astro": "^7.5.1",
+    "linguist-languages": "9.6.0"
+  }
+}
