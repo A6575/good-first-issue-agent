@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     allowed_origins: str = "http://localhost:4321"
     daily_llm_budget: int = 30
+    sqlite_fallback_path: str = "dev.db"
 
     @property
     def origins(self) -> list[str]:

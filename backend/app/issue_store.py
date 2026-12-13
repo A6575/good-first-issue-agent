@@ -1,0 +1,131 @@
+"""Caché de búsquedas de GitHub en `IssueCache` con caducidad.
+
+La Search API de GitHub no manda `ETag`, así que el `304` no sirve ahí.
+Este decorador del `GitHubSource` evita llamadas repetidas: guarda los issues
+en Neon junto a la firma de la consulta y los reutiliza mientras sean recientes
+(TTL 6 h por defecto).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+from collections.abc import Callable
+from datetime import datetime, timedelta
+
+from sqlmodel import Session, select
+
+from app.github_client import GitHubSource, IssueItem, RepoInfo, SearchResult
+from app.models import IssueCache, utcnow
+
+CACHE_TTL_HOURS = 6
+
+
+def query_key(language: str | None, keywords: list[str] | None, limit: int) -> str:
+    payload = json.dumps(
+        {"language": (language or "").lower(), "keywords": sorted(k.lower() for k in keywords or []), "limit": limit},
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
+
+
+def _row_to_item(row: IssueCache) -> IssueItem:
+    try:
+        labels = json.loads(row.labels)
+    except json.JSONDecodeError:
+        labels = []
+    return IssueItem(
+        issue_id=row.issue_id,
+        repo_full_name=row.repo_full_name,
+        title=row.title,
+        url=row.url,
+        language=row.language,
+        labels=labels,
+        comments_count=row.comments_count,
+        body=row.body_snippet,
+        assignees=[],
+        has_pull_request=False,
+        updated_at=row.updated_at,
+    )
+
+
+class CachedIssueSource:
+    """Decorador: mismo `GitHubSource`, pero lee primero de `IssueCache`."""
+
+    def __init__(
+        self,
+        source: GitHubSource,
+        session_factory: Callable[[], Session],
+        *,
+        ttl_hours: float = CACHE_TTL_HOURS,
+        clock: Callable[[], datetime] = utcnow,
+    ) -> None:
+        self._source = source
+        self._session_factory = session_factory
+        self._ttl = timedelta(hours=ttl_hours)
+        self._clock = clock
+        self._repos: dict[str, tuple[datetime, RepoInfo | None]] = {}
+
+    # --- caché -------------------------------------------------------------
+    def _read(self, key: str, limit: int, cutoff: datetime) -> list[IssueItem]:
+        with self._session_factory() as session:
+            rows = session.exec(
+                select(IssueCache)
+                .where(IssueCache.query_key == key)
+                .where(IssueCache.fetched_at >= cutoff)
+                .order_by(IssueCache.updated_at.desc())
+                .limit(limit)
+            ).all()
+        return [_row_to_item(row) for row in rows]
+
+    def _write(self, items: list[IssueItem], key: str, fetched_at: datetime) -> None:
+        with self._session_factory() as session:
+            for item in items:
+                row_key = f"{key}:{item.issue_id}"
+                row = session.get(IssueCache, row_key)
+                if row is None:
+                    row = IssueCache(
+                        cache_key=row_key,
+                        issue_id=item.issue_id,
+                        repo_full_name=item.repo_full_name,
+                    )
+                row.query_key = key
+                row.repo_full_name = item.repo_full_name
+                row.title = item.title
+                row.url = item.url
+                row.language = item.language
+                row.labels = json.dumps(item.labels)
+                row.comments_count = item.comments_count
+                row.body_snippet = item.body
+                row.updated_at = item.updated_at or fetched_at
+                row.fetched_at = fetched_at
+                session.add(row)
+            session.commit()
+
+    # --- GitHubSource ------------------------------------------------------
+    async def search_issues(
+        self, *, language: str | None = None, keywords: list[str] | None = None, limit: int = 30
+    ) -> SearchResult:
+        now = self._clock()
+        key = query_key(language, keywords, limit)
+        cached = await asyncio.to_thread(self._read, key, limit, now - self._ttl)
+        if len(cached) >= limit:
+            return SearchResult(items=cached, from_cache=True)
+
+        result = await self._source.search_issues(
+            language=language, keywords=keywords, limit=limit
+        )
+        if result.not_modified:
+            return result
+        await asyncio.to_thread(self._write, result.items, key, now)
+        return result
+
+    async def get_repo(self, full_name: str) -> RepoInfo | None:
+        now = self._clock()
+        hit = self._repos.get(full_name)
+        if hit is not None and now - hit[0] < self._ttl:
+            return hit[1]
+        repo = await self._source.get_repo(full_name)
+        self._repos[full_name] = (now, repo)
+        return repo
