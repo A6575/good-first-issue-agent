@@ -62,6 +62,10 @@ local_settings.py
 db.sqlite3
 db.sqlite3-journal
 
+# SQLite de desarrollo del backend
+dev.db
+dev.db-journal
+
 # Flask stuff:
 instance/
 .webassets-cache
@@ -226,3 +230,11 @@ __marimo__/
 .agent-workspace/
 .freebuff/
 .agents/
+AGENTS.md
+CONTEXT.md
+SPEC.md
+
+# Frontend (Astro)
+node_modules/
+dist/
+.astro/
