@@ -1,0 +1,25 @@
+"""Configuración del backend, leída de variables de entorno."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    github_token: str = ""
+    database_url: str = ""
+    gemini_api_key: str = ""
+    openrouter_api_key: str = ""
+    allowed_origins: str = "http://localhost:4321"
+    daily_llm_budget: int = 30
+
+    @property
+    def origins(self) -> list[str]:
+        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
