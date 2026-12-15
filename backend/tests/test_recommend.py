@@ -11,7 +11,7 @@ from app.services.agent import (
     skills_hash,
     topics_from_skills,
 )
-from app.core.budget import BudgetGuard, IpRateLimiter
+from app.core.budget import BudgetGuard, IpDailyGuard, IpRateLimiter
 from app.db.engine import SqliteBackend, create_engine_for, init_db
 from app.services.github_client import FixtureGitHubSource, GitHubRateLimited
 from app.services.llm_client import NullClient
@@ -28,6 +28,7 @@ def services(tmp_path):
         budget=BudgetGuard(factory, limit=5),
         llm=NullClient(),
         limiter=IpRateLimiter(max_requests=100),
+        ip_daily=IpDailyGuard(factory, limit=2),
     )
 
 
@@ -74,7 +75,9 @@ def test_health_endpoint_reports_budget(services: Services) -> None:
 
     body = client.get("/api/health").json()
 
-    assert body == {"status": "ok", "budget_left": 5}
+    assert body["status"] == "ok"
+    assert body["budget_left"] == 5
+    assert body["ip_budget_left"] == 2
 
 
 def test_recommend_endpoint_returns_rules(services: Services) -> None:
@@ -107,6 +110,36 @@ def test_github_rate_limit_returns_503(services: Services) -> None:
     assert response.status_code == 503
     assert response.headers["Retry-After"] == "60"
     assert "GitHub" in response.json()["detail"]
+
+
+def test_recommend_endpoint_reports_ip_budget_left(services: Services) -> None:
+    main.configure_services(services)
+    client = TestClient(main.app)
+
+    body = client.post("/api/recommend", json={"skills": "python"}).json()
+
+    assert body["ip_budget_left"] == 1
+
+
+def test_recommend_endpoint_daily_limit_returns_429(services: Services) -> None:
+    main.configure_services(services)
+    client = TestClient(main.app)
+
+    assert client.post("/api/recommend", json={"skills": "python"}).status_code == 200
+    assert client.post("/api/recommend", json={"skills": "python"}).status_code == 200
+    response = client.post("/api/recommend", json={"skills": "python"})
+
+    assert response.status_code == 429
+    assert int(response.headers["Retry-After"]) > 0
+    assert "diario" in response.json()["detail"]
+
+
+def test_failed_search_returns_the_ip_budget(services: Services) -> None:
+    main.configure_services(services.model_copy(update={"source": BrokenSource()}))
+    client = TestClient(main.app)
+
+    assert client.post("/api/recommend", json={"skills": "python"}).status_code == 503
+    assert client.get("/api/health").json()["ip_budget_left"] == 2
 
 
 def test_recommend_endpoint_validates_payload(services: Services) -> None:

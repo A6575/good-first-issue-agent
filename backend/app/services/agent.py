@@ -143,6 +143,7 @@ class RecommendResponse(BaseModel):
     source: str = "rules"
     stale: bool = False
     budget_left: int | None = None
+    ip_budget_left: int | None = None
 
 
 class Services(BaseModel):
@@ -155,6 +156,7 @@ class Services(BaseModel):
     budget: Any
     llm: Any
     limiter: Any
+    ip_daily: Any = None
 
 
 # --- normalización -----------------------------------------------------------

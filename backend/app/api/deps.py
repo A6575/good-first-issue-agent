@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from sqlmodel import Session
 
-from app.core.budget import BudgetGuard, IpRateLimiter
+from app.core.budget import BudgetGuard, IpDailyGuard, IpRateLimiter
 from app.db.engine import get_engine, init_db
 from app.services.agent import Services
 from app.services.github_client import SqlETagStore, make_github_source
@@ -31,6 +31,7 @@ def build_services() -> Services:
         budget=BudgetGuard(_session_factory),
         llm=make_llm_client(),
         limiter=IpRateLimiter(max_requests=5, window_seconds=60),
+        ip_daily=IpDailyGuard(_session_factory),
     )
 
 

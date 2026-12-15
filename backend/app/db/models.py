@@ -44,6 +44,14 @@ class DailyBudget(SQLModel, table=True):
     llm_calls: int = 0
 
 
+class IpDailyUsage(SQLModel, table=True):
+    """Búsquedas por IP y día. La IP nunca se guarda en claro, solo su hash."""
+
+    ip_hash: str = Field(primary_key=True)
+    date_utc: str = Field(primary_key=True)  # "YYYY-MM-DD"
+    requests_count: int = 0
+
+
 class HttpETag(SQLModel, table=True):
     """ETag por URL de GitHub: permite respuestas 304 sin consumir cuota."""
 

@@ -221,14 +221,21 @@ import foundSheet from "../assets/sprites/gfi-agent-found-sheet.svg";
             await showCard(item);
           }
 
+          const left = data.ip_budget_left;
+          const quota = left == null ? "" : ` te quedan ${left} búsquedas hoy.`;
           setStatus(
-            data.stale ? "listo (algunos motivos vienen de las reglas)." : "listo.",
+            data.stale ? `listo (algunos motivos vienen de las reglas).${quota}` : `listo.${quota}`,
             "done",
           );
         } catch (error) {
           if (error instanceof ApiError && error.status === 429) {
             const wait = error.retryAfter ?? 60;
-            setStatus(`demasiadas búsquedas. Espera ${wait} s y vuelve a intentar.`, "error");
+            setStatus(
+              wait >= 600
+                ? "ya no te quedan búsquedas hoy. Vuelve después de medianoche UTC."
+                : `demasiadas búsquedas. Espera ${wait} s y vuelve a intentar.`,
+              "error",
+            );
           } else if (error instanceof ApiError && error.status === 503) {
             setStatus("GitHub no responde ahora mismo. Prueba en un minuto.", "error");
           } else if (error instanceof DOMException && error.name === "TimeoutError") {

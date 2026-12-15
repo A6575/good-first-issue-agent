@@ -5,16 +5,22 @@ Ver AGENTS.md regla 7: se comprueba antes de cualquier llamada al LLM.
 
 from __future__ import annotations
 
+import hashlib
+import logging
+import secrets
 import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlmodel import Session
+from sqlalchemy.exc import IntegrityError
+from sqlmodel import Session, select
 
 from app.core.config import get_settings
-from app.db.models import DailyBudget, utcnow
+from app.db.models import DailyBudget, IpDailyUsage, utcnow
+
+log = logging.getLogger(__name__)
 
 
 class DailyBudgetExceeded(Exception):
@@ -102,3 +108,115 @@ class IpRateLimiter:
             if not hits:
                 return 0
             return max(1, int(self._window - (now - hits[0])) + 1)
+
+
+# --- tope diario por IP ------------------------------------------------------
+_SALT: str | None = None
+
+
+def _salt() -> str:
+    """Sal fija desde el entorno. Sin sal fija, el cupo se reinicia al reiniciar."""
+    global _SALT
+    if _SALT is None:
+        configured = get_settings().ip_hash_salt.strip()
+        if configured:
+            _SALT = configured
+        else:
+            log.warning(
+                "IP_HASH_SALT vacío: se usa un sal aleatorio por proceso "
+                "(el cupo diario por IP se reinicia al reiniciar)"
+            )
+            _SALT = secrets.token_hex(16)
+    return _SALT
+
+
+def reset_salt() -> None:
+    """Solo para tests: olvida el sal cacheado."""
+    global _SALT
+    _SALT = None
+
+
+def hash_ip(ip: str, salt: str | None = None) -> str:
+    """SHA-256 con sal: en la base de datos no queda ninguna IP en claro."""
+    value = salt if salt is not None else _salt()
+    return hashlib.sha256(f"{value}:{ip}".encode("utf-8")).hexdigest()
+
+
+def seconds_until_utc_midnight(now: datetime | None = None) -> int:
+    """Segundos hasta el próximo 00:00 UTC. Es el `Retry-After` del tope diario."""
+    current = (now or utcnow()).astimezone(timezone.utc)
+    tomorrow = (current + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return max(1, int((tomorrow - current).total_seconds()))
+
+
+class IpDailyExceeded(Exception):
+    """La IP agotó sus búsquedas del día."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(f"tope diario por IP alcanzado; vuelve en {retry_after} s")
+        self.retry_after = retry_after
+
+
+class IpDailyGuard:
+    """Tope diario por IP en la tabla `IpDailyUsage`.
+
+    Se reserva una búsqueda antes de llamar a GitHub y se devuelve con `refund`
+    si la búsqueda falla. Así un error del proveedor no gasta el cupo.
+    """
+
+    def __init__(
+        self,
+        session_factory: Callable[[], Session],
+        *,
+        limit: int | None = None,
+        clock: Callable[[], datetime] = utcnow,
+    ) -> None:
+        self._session_factory = session_factory
+        self._limit = limit
+        self._clock = clock
+
+    @property
+    def limit(self) -> int:
+        return self._limit if self._limit is not None else get_settings().ip_daily_limit
+
+    def remaining(self, ip_hash: str) -> int:
+        with self._session_factory() as session:
+            row = session.get(IpDailyUsage, (ip_hash, today_key(self._clock())))
+            return max(0, self.limit - (row.requests_count if row else 0))
+
+    def _consume_once(self, ip_hash: str) -> int:
+        day = today_key(self._clock())
+        with self._session_factory() as session:
+            row = session.exec(
+                select(IpDailyUsage)
+                .where(IpDailyUsage.ip_hash == ip_hash)
+                .where(IpDailyUsage.date_utc == day)
+                .with_for_update()
+            ).one_or_none()
+            if row is None:
+                row = IpDailyUsage(ip_hash=ip_hash, date_utc=day, requests_count=1)
+            elif row.requests_count + 1 > self.limit:
+                raise IpDailyExceeded(seconds_until_utc_midnight(self._clock()))
+            else:
+                row.requests_count += 1
+            session.add(row)
+            session.commit()
+            return max(0, self.limit - row.requests_count)
+
+    def consume(self, ip_hash: str) -> int:
+        """Suma una búsqueda y devuelve el cupo restante. Lanza `IpDailyExceeded`."""
+        try:
+            return self._consume_once(ip_hash)
+        except IntegrityError:
+            # Dos peticiones a la vez insertaron la misma fila: reintenta una vez.
+            return self._consume_once(ip_hash)
+
+    def refund(self, ip_hash: str) -> None:
+        """Devuelve la reserva cuando la búsqueda no llegó a completarse."""
+        with self._session_factory() as session:
+            row = session.get(IpDailyUsage, (ip_hash, today_key(self._clock())))
+            if row is None or row.requests_count <= 0:
+                return
+            row.requests_count -= 1
+            session.add(row)
+            session.commit()

@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     allowed_origins: str = "http://localhost:4321"
     daily_llm_budget: int = 30
+    ip_daily_limit: int = 5
+    ip_hash_salt: str = ""
     sqlite_fallback_path: str = "dev.db"
 
     @property
