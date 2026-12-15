@@ -6,10 +6,12 @@ from app import main
 from app.api.routes import _client_ip
 from app.core.budget import BudgetGuard, IpDailyGuard, IpRateLimiter
 from app.db.engine import SqliteBackend, create_engine_for, init_db
+from app.services import agent as agent_module
 from app.services.agent import (
     RecommendRequest,
     Services,
     _build_prompt,
+    _parse_reply,
     normalize_skills,
     recommend,
     rules_why,
@@ -223,3 +225,47 @@ def test_issue_without_a_github_url_is_dropped() -> None:
 
     assert HttpGitHubSource._to_issue(raw) is None
     assert HttpGitHubSource._to_issue(ok) is not None
+
+
+def test_parse_reply_accepts_fences_and_trailing_commas() -> None:
+    text = '```json\n[{"issue_id": 1, "why": "ok",}]\n```'
+
+    assert _parse_reply(text) == {1: {"why": "ok"}}
+
+
+def test_parse_reply_recovers_complete_objects_from_a_cut_array() -> None:
+    text = '[{"issue_id": 1, "why": "uno"}, {"issue_id": 2, "why": "dos'
+
+    assert _parse_reply(text) == {1: {"why": "uno"}}
+
+
+class FakeLLM:
+    name = "gemini"
+
+
+@pytest.mark.asyncio
+async def test_recommend_consumes_budget_when_the_reply_does_not_parse(
+    services: Services, monkeypatch
+) -> None:
+    async def fake_call(prompt: str) -> str:
+        return "not json at all"
+
+    monkeypatch.setattr(agent_module, "_call_agent", fake_call)
+    services = services.model_copy(update={"llm": FakeLLM()})
+
+    response = await recommend(RecommendRequest(skills="python"), services)
+
+    assert response.source == "rules"
+    assert response.fallback_reason == "parse_error"
+    assert response.budget_left == 4
+
+
+def test_health_reports_limits_and_reset(services: Services) -> None:
+    main.configure_services(services)
+    client = TestClient(main.app)
+
+    body = client.get("/api/health").json()
+
+    assert body["budget_limit"] == 5
+    assert body["budget_reset_at"]
+    assert body["ai_enabled"] is False

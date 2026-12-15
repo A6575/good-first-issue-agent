@@ -7,7 +7,9 @@ from app.core.budget import BudgetGuard
 from app.db.engine import SqliteBackend, create_engine_for, init_db
 from app.db.models import JobBudget
 from app.jobs.refresh_issues import build_snapshot, collect_issues, write_snapshot
-from app.services.github_client import FixtureGitHubSource
+from app.services import agent as agent_module
+from app.services.agent import explain_bilingual
+from app.services.github_client import FixtureGitHubSource, IssueItem
 from app.services.llm_client import NullClient
 
 SEEDS = ((None, ()),)
@@ -62,3 +64,37 @@ async def test_write_snapshot_creates_the_folder(tmp_path, budget: BudgetGuard) 
     data = json.loads(target.read_text(encoding="utf-8"))
     assert data["recommendations"][0]["issue_id"] == 900001
     assert not data["recommendations"][0]["from_cache"]
+
+
+@pytest.mark.asyncio
+async def test_bilingual_batches_charge_one_call_per_batch(
+    budget: BudgetGuard, monkeypatch
+) -> None:
+    prompts: list[str] = []
+
+    async def fake_call(prompt: str) -> str:
+        prompts.append(prompt)
+        ids = [1, 2, 3, 4] if len(prompts) == 1 else [5]
+        return json.dumps(
+            [{"issue_id": i, "why": "es", "why_en": "en"} for i in ids]
+        )
+
+    monkeypatch.setattr(agent_module, "_call_agent", fake_call)
+    items = [
+        IssueItem(
+            issue_id=i,
+            repo_full_name="r/r",
+            title=f"issue {i}",
+            url=f"https://github.com/r/r/issues/{i}",
+        )
+        for i in range(1, 6)
+    ]
+
+    class FakeLLM:
+        name = "gemini"
+
+    whys = await explain_bilingual(items, [], FakeLLM(), consume=budget.consume)
+
+    assert len(prompts) == 2
+    assert len(whys) == 5
+    assert budget.used() == 2

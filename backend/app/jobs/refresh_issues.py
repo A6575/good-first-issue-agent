@@ -34,7 +34,7 @@ from app.services.github_client import (
 )
 from app.services.heuristics import passes_heuristics
 from app.services.issue_store import CachedIssueSource
-from app.services.llm_client import LLMClient, LLMError, make_llm_client
+from app.services.llm_client import LLMClient, LLMError, LLMRateLimited, make_llm_client
 
 log = logging.getLogger(__name__)
 
@@ -119,19 +119,31 @@ async def build_snapshot(
     """
     items = await collect_issues(source, seeds=seeds, limit=limit)
     whys: dict[int, dict[str, str]] = {}
+    fallback_reason: str | None = None
     used_rules = True
 
     if items and use_llm and budget is not None:
+        client = llm or make_llm_client()
         try:
-            if budget.remaining() < len(items):
+            if budget.remaining() <= 0:
                 raise DailyBudgetExceeded("no budget for the nightly snapshot")
-            whys = await explain_bilingual(items, [], llm or make_llm_client())
-            for _ in whys:
-                budget.consume()
+            whys = await explain_bilingual(items, [], client, consume=budget.consume)
+            if len(whys) < len(items):
+                fallback_reason = "parse_error"
             used_rules = len(whys) < len(items)
-        except (LLMError, DailyBudgetExceeded) as exc:
+        except DailyBudgetExceeded as exc:
             log.warning("no LLM explanations in the snapshot: %s", exc)
             whys = {}
+            fallback_reason = "budget"
+        except LLMRateLimited as exc:
+            log.warning("no LLM explanations in the snapshot: %s", exc)
+            whys = {}
+            fallback_reason = "rate_limit"
+        except LLMError as exc:
+            log.warning("no LLM explanations in the snapshot: %s", exc)
+            whys = {}
+            no_llm = client.name == "null" or "no llm" in str(exc).lower()
+            fallback_reason = "no_llm" if no_llm else "llm_error"
 
     recommendations = [
         {
@@ -152,6 +164,7 @@ async def build_snapshot(
         "generated_at": utcnow().isoformat(timespec="seconds"),
         "source": "rules" if used_rules else "agent",
         "stale": used_rules,
+        "fallback_reason": fallback_reason,
         "budget_left": None,
         "ip_budget_left": None,
         "recommendations": recommendations,
