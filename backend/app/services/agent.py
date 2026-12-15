@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import re
 from typing import Any, Literal
 
@@ -28,6 +29,8 @@ from app.services.llm_client import (
     LLMUnavailable,
     is_rate_limit,
 )
+
+log = logging.getLogger(__name__)
 
 MAX_TOOL_CALLS = 2
 MAX_CANDIDATES = 5
@@ -425,7 +428,10 @@ async def explain_with_agent(
     """Ask Strands for the explanations. Raise `LLMError` so the caller degrades."""
     if llm.name == "null":
         raise LLMError("no LLM provider")
-    whys = _parse_reply(await _call_agent(_build_prompt(items, skills, locale)))
+    reply = await _call_agent(_build_prompt(items, skills, locale))
+    whys = _parse_reply(reply)
+    if not whys:
+        log.warning("LLM reply has no valid JSON: %s", reply[:300])
     return _pick_locale(whys, locale)
 
 
@@ -511,7 +517,8 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
             fresh = await explain_with_agent(missing, skills, services.llm, locale)
             for _ in fresh:
                 await asyncio.to_thread(services.budget.consume)
-        except (LLMError, DailyBudgetExceeded):
+        except (LLMError, DailyBudgetExceeded) as exc:
+            log.warning("LLM fallback to rules: %s", exc)
             fresh = {}
         whys.update(fresh)
         await asyncio.to_thread(

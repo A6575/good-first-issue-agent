@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from app.api.deps import services
 from app.core.budget import IpDailyExceeded, hash_ip
+from app.core.config import get_settings
 from app.services.agent import RecommendRequest, RecommendResponse, recommend
 from app.services.github_client import GitHubError
 
@@ -41,7 +42,14 @@ async def health(request: Request) -> dict:
     current = services()
     budget_left = await asyncio.to_thread(current.budget.remaining)
     ip_budget_left = await asyncio.to_thread(_ip_left, current, _client_ip(request))
-    return {"status": "ok", "budget_left": budget_left, "ip_budget_left": ip_budget_left}
+    cfg = get_settings()
+    return {
+        "status": "ok",
+        "budget_left": budget_left,
+        "ip_budget_left": ip_budget_left,
+        "gemini_key_set": bool(cfg.gemini_api_key),
+        "ip_salt_set": bool(cfg.ip_hash_salt),
+    }
 
 
 @router.post("/recommend", response_model=RecommendResponse)

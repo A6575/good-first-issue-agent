@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -50,6 +51,10 @@ class GitHubError(Exception):
 
 class GitHubRateLimited(GitHubError):
     """403 for the request limit (search: 30/min)."""
+
+    def __init__(self, message: str, retry_after: int = 60) -> None:
+        super().__init__(message)
+        self.retry_after = max(1, retry_after)
 
 
 class IssueItem(BaseModel):
@@ -172,6 +177,17 @@ def _repo_from_api_url(repository_url: str) -> str:
     return ""
 
 
+def _retry_after_seconds(response: httpx.Response) -> int:
+    """Seconds to wait from `Retry-After` or `X-RateLimit-Reset`; 60 by default."""
+    retry_after = response.headers.get("retry-after")
+    if retry_after and retry_after.strip().isdigit():
+        return int(retry_after.strip())
+    reset = response.headers.get("x-ratelimit-reset")
+    if reset and reset.strip().isdigit():
+        return max(1, int(reset.strip()) - int(time.time()))
+    return 60
+
+
 class HttpGitHubSource:
     def __init__(
         self,
@@ -232,7 +248,18 @@ class HttpGitHubSource:
             return None, True
 
         if response.status_code == 403 and "rate limit" in response.text.lower():
-            raise GitHubRateLimited("GitHub devolvió 403: límite de peticiones alcanzado")
+            try:
+                message = str(response.json().get("message", ""))
+            except ValueError:
+                message = response.text[:200]
+            retry_after = _retry_after_seconds(response)
+            raise GitHubRateLimited(
+                "GitHub devolvió 403: límite de peticiones alcanzado "
+                f"(límite={response.headers.get('x-ratelimit-limit')}, "
+                f"restante={response.headers.get('x-ratelimit-remaining')}, "
+                f"espera={retry_after}s): {message[:200]}",
+                retry_after=retry_after,
+            )
         if response.status_code >= 400:
             raise GitHubError(f"GitHub HTTP {response.status_code}: {response.text[:200]}")
         new_etag = response.headers.get("ETag")
