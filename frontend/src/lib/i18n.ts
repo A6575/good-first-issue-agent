@@ -39,6 +39,21 @@ const messages = {
     "status.done": "listo.",
     "status.doneRules": "listo (algunos motivos vienen de las reglas).",
     "status.quota": " Te quedan {n} búsquedas hoy.",
+    "status.liveNoAi":
+      "agente en vivo; la IA no está configurada, así que los motivos salen de las reglas.",
+    "status.liveNoBudget":
+      "agente en vivo; hoy ya no quedan explicaciones de IA, así que los motivos salen de las reglas. Se reinician a las 00:00 UTC.",
+    "status.fallbackBudget":
+      " No quedan explicaciones de IA hoy (se reinician a las 00:00 UTC); los motivos vienen de las reglas.",
+    "status.fallbackNoLlm":
+      " La IA no está configurada; los motivos vienen de las reglas.",
+    "status.fallbackRateLimit":
+      " La IA alcanzó su límite de peticiones; los motivos vienen de las reglas.",
+    "status.fallbackParse":
+      " No pude leer la respuesta de la IA; los motivos vienen de las reglas.",
+    "status.fallbackError":
+      " La IA falló; los motivos vienen de las reglas.",
+    "status.fallbackGeneric": " Algunos motivos vienen de las reglas.",
     "status.empty": "no encontré issues para eso. Prueba con otros temas.",
     "status.needSkill": "escribe al menos una habilidad.",
     "status.rateLimited": "demasiadas búsquedas. Espera {n} s y vuelve a intentar.",
@@ -79,6 +94,19 @@ const messages = {
     "status.done": "done.",
     "status.doneRules": "done (some reasons come from the rules).",
     "status.quota": " {n} searches left today.",
+    "status.liveNoAi":
+      "live agent; AI is not configured, so the reasons come from the rules.",
+    "status.liveNoBudget":
+      "live agent; no AI explanations are left today, so the reasons come from the rules. They reset at 00:00 UTC.",
+    "status.fallbackBudget":
+      " No AI explanations are left today (they reset at 00:00 UTC); the reasons come from the rules.",
+    "status.fallbackNoLlm": " AI is not configured; the reasons come from the rules.",
+    "status.fallbackRateLimit":
+      " AI reached its request limit; the reasons come from the rules.",
+    "status.fallbackParse":
+      " I could not read the AI answer; the reasons come from the rules.",
+    "status.fallbackError": " AI failed; the reasons come from the rules.",
+    "status.fallbackGeneric": " Some reasons come from the rules.",
     "status.empty": "I found no issues for that. Try other topics.",
     "status.needSkill": "write at least one skill.",
     "status.rateLimited": "too many searches. Wait {n} s and try again.",
