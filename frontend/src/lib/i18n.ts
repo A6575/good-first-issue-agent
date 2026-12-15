@@ -17,7 +17,7 @@ const messages = {
     "app.intro2":
       "Salen issues reales de GitHub, sin responsable y con el repositorio activo. Cada tarjeta trae el motivo de la recomendación.",
     "app.footer":
-      "Datos de la API de GitHub. Si la API en Render está dormida, la primera búsqueda puede tardar hasta un minuto.",
+      "Datos de la API de GitHub. Cada búsqueda consulta issues reales y puede tardar unos segundos.",
     "form.skillsLabel": "Tus habilidades",
     "form.skillsPlaceholder": "sé python y quiero ayudar con docs",
     "form.skillsHint": "Escríbelo como quieras: lenguajes, herramientas o tareas.",
@@ -33,7 +33,7 @@ const messages = {
     "status.checking": "comprobando el agente en vivo…",
     "status.live": "agente en vivo, listo para buscar.",
     "status.dormant":
-      "el agente en vivo está dormido. La primera búsqueda puede tardar hasta un minuto.",
+      "el agente en vivo no responde ahora. La búsqueda puede tardar un poco más.",
     "status.busy": "consultando GitHub y el agente…",
     "status.writing": "escribiendo recomendaciones…",
     "status.done": "listo.",
@@ -58,7 +58,7 @@ const messages = {
     "app.intro2":
       "These are real GitHub issues with no assignee, from active repositories. Every card says why it was picked.",
     "app.footer":
-      "Data from the GitHub API. If the API on Render is asleep, the first search can take up to one minute.",
+      "Data from the GitHub API. Each search reads real issues and can take a few seconds.",
     "form.skillsLabel": "Your skills",
     "form.skillsPlaceholder": "I know python and want to help with docs",
     "form.skillsHint": "Write it your way: languages, tools or tasks.",
@@ -73,7 +73,7 @@ const messages = {
     "card.view": "View issue",
     "status.checking": "checking the live agent…",
     "status.live": "live agent, ready to search.",
-    "status.dormant": "the live agent is asleep. The first search can take up to one minute.",
+    "status.dormant": "the live agent is not answering now. The search can take a little longer.",
     "status.busy": "asking GitHub and the agent…",
     "status.writing": "writing recommendations…",
     "status.done": "done.",

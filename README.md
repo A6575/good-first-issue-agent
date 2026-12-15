@@ -1,1 +1,195 @@
 # good-first-issue-agent
+
+An agent that finds real GitHub **good first issues** for people who want to
+start contributing, with a **$0/month** budget and no credit card.
+
+- **Site:** <https://a6575.github.io/good-first-issue-agent/> (Astro, GitHub Pages, Spanish and English)
+- **API:** <https://good-first-issue-agent.vercel.app/api/health> (FastAPI on Vercel Hobby)
+
+---
+
+## 1. What it is
+
+You write what you know (`python, docs, tests`) and pick a language. The API
+returns up to five open issues with the label `good first issue`, no assignee,
+10 comments or fewer, and a repository pushed in the last 90 days. Each issue
+comes with a short reason.
+
+| Part | Runs on | Cost |
+| --- | --- | --- |
+| `frontend/` static site | GitHub Pages | 0 |
+| `backend/` JSON API | Vercel Hobby (Python function) | 0 |
+| Agent | Strands Agents + Gemini Flash-Lite | 0 (free tier) |
+| Data | GitHub REST API + Neon Postgres cache | 0 |
+
+The page shows the nightly `snapshot.json` first, so a slow API never leaves a
+blank screen. If the LLM is down or out of quota, a rule writes the reason. The
+endpoint never returns a 500 for an LLM or GitHub problem.
+
+---
+
+## 2. Configuration
+
+### 2.1 Backend (Vercel → Settings → Environment Variables)
+
+Set these for **Production**. Variables added after a deploy need a new deploy.
+
+| Name | Required | Value |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Neon **pooled** string, `postgresql://...?sslmode=require` |
+| `GITHUB_TOKEN` | yes | fine-grained PAT, read-only on public repositories |
+| `GEMINI_API_KEY` | yes | key from Google AI Studio |
+| `IP_HASH_SALT` | yes | `python -c "import secrets; print(secrets.token_hex(32))"` |
+| `ALLOWED_ORIGINS` | yes | `https://a6575.github.io` (lowercase, no trailing slash) |
+| `DAILY_LLM_BUDGET` | no | `30` |
+| `IP_DAILY_LIMIT` | no | `5` |
+| `SNAPSHOT_LLM_BUDGET` | no | `30` |
+| `OPENROUTER_API_KEY` | no | fallback provider, `:free` models only |
+| `SQLITE_FALLBACK_PATH` | no | `dev.db` (local only; Vercel has no writable disk) |
+
+Without `DATABASE_URL` the app falls back to SQLite, which fails on Vercel.
+Without `GEMINI_API_KEY` every reason comes from the rules.
+
+### 2.2 Runtime and dependencies
+
+- `backend/.python-version` sets the Python version: `3.13`.
+- Dependencies live in `backend/pyproject.toml` under `[project]`.
+  Vercel installs with `uv` and prefers `pyproject.toml` over
+  `requirements.txt` when both exist, so keep the two lists in sync.
+- `backend/requirements.txt` is the pip path; `requirements-dev.txt` adds test
+  tools.
+
+### 2.3 GitHub Actions (Settings → Secrets and variables → Actions)
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Secret | `DATABASE_URL` | same Neon string |
+| Secret | `GEMINI_API_KEY` | same key |
+| Secret | `IP_HASH_SALT` | same salt |
+| Variable | `PUBLIC_API_URL` | `https://good-first-issue-agent.vercel.app` (no trailing slash) |
+
+`GITHUB_TOKEN` comes from Actions; do not create it.
+
+---
+
+## 3. Deploy
+
+1. **Neon:** create a free project and copy the pooled connection string.
+   Tables are created on the first start.
+2. **Vercel:** import the repository. Root Directory `backend`, framework
+   preset FastAPI, no build or start command. Add the variables from 2.1 and
+   deploy. `GET /api/health` must answer `{"status":"ok",...}`.
+3. **GitHub Pages:** Settings → Pages → Source: **GitHub Actions**. Add the
+   secrets and the variable from 2.3. Run the **pages** workflow once. The site
+   appears at `https://<user>.github.io/good-first-issue-agent/`.
+4. **Nightly snapshot:** the **refresh snapshot** workflow runs at 04:00 UTC,
+   writes `snapshot.json` as an artifact and republishes the site.
+5. **Protect `main`:** Settings → Rules → new branch ruleset. Require a pull
+   request and the checks **`build`** and **`gitleaks`**. Block force pushes and
+   deletions. A required check is a job name, not a workflow name.
+
+---
+
+## 4. Local development
+
+```bash
+# API
+cd backend
+python -m venv .venv && .venv/Scripts/python -m pip install -r requirements-dev.txt
+cp .env.example .env          # fill GITHUB_TOKEN, GEMINI_API_KEY, IP_HASH_SALT
+.venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
+
+# Site
+cd frontend
+pnpm install
+pnpm dev                      # http://localhost:4321/good-first-issue-agent/
+```
+
+Use `http://localhost:4321`, not `127.0.0.1:4321`: that is the origin the
+default CORS list allows.
+
+### Checks
+
+```bash
+# backend
+cd backend
+.venv/Scripts/python -m ruff check .
+.venv/Scripts/python -m pytest
+
+# frontend
+cd frontend
+pnpm run lint && pnpm run check && pnpm test && pnpm run build
+```
+
+Tests never touch the network: GitHub answers come from `backend/tests/fixtures/`,
+the LLM is a null client and the database is a temporary SQLite file. CI runs
+the same commands on every pull request.
+
+### Nightly job, locally
+
+```bash
+cd backend
+.venv/Scripts/python -m app.jobs.refresh_issues --no-llm
+```
+
+It writes `frontend/public/snapshot.json` (ignored by git). Without `--no-llm`
+it spends `SNAPSHOT_LLM_BUDGET`, not the visitors' budget.
+
+---
+
+## 5. API
+
+`POST /api/recommend`
+
+```json
+{ "skills": "python, docs, tests", "language": "Python", "limit": 3, "locale": "en" }
+```
+
+```json
+{
+  "recommendations": [
+    {
+      "issue_id": 123456,
+      "title": "Add a usage example",
+      "url": "https://github.com/owner/repo/issues/123456",
+      "repo_full_name": "owner/repo",
+      "language": "python",
+      "comments_count": 2,
+      "labels": ["good first issue", "docs"],
+      "why": "Matches docs. It has no assignee...",
+      "from_cache": false
+    }
+  ],
+  "source": "agent",
+  "stale": false,
+  "budget_left": 27,
+  "ip_budget_left": 4
+}
+```
+
+`locale` is `es` (default) or `en`; it sets the language of `why`.
+Errors: `422` bad payload, `429` with `Retry-After` (per-IP window or daily
+quota), `503` with `Retry-After` when GitHub fails.
+
+`GET /api/health` returns the remaining budgets.
+
+---
+
+## 6. Limits and privacy
+
+- One search per IP and day (`IP_DAILY_LIMIT`), 5 requests per minute, and a
+  global cap of 30 LLM calls per day (`DAILY_LLM_BUDGET`).
+- IPs are stored only as salted SHA-256 hashes.
+- Issue text is treated as data: control characters removed, `<datos>` tags
+  defused, cut to 600 characters, and placed inside one `<datos>` block.
+- CORS is an exact origin list, lowercase, no trailing slash.
+- `.env` files are ignored; `gitleaks` scans the full history on every push.
+
+## Stack
+
+FastAPI · SQLModel · Strands Agents · Gemini Flash-Lite · MCP · Neon Postgres ·
+Astro · GitHub Actions · GitHub Pages · Vercel Hobby.
+
+## License
+
+MIT. See `LICENSE`.
