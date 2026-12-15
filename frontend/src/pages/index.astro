@@ -216,12 +216,18 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         }
       }
 
-      /** Rewrite the card meta line after a language switch. */
+      /** Rewrite the card meta line and the reason after a language switch. */
       function retranslateCards() {
         for (const card of resultsEl.querySelectorAll<HTMLElement>(".card")) {
           const meta = card.querySelector<HTMLElement>('[data-field="meta"]');
           const count = card.dataset.comments;
           if (meta && count) meta.textContent = msg("card.comments", { n: Number(count) });
+          const whyEl = card.querySelector<HTMLElement>('[data-field="why"]');
+          const whyEs = card.dataset.whyEs;
+          if (whyEl && whyEs) {
+            whyEl.textContent =
+              getLocale() === "en" ? (card.dataset.whyEn ?? whyEs) : whyEs;
+          }
         }
       }
 
@@ -232,6 +238,8 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           url: string;
           labels: string[];
           why: string;
+          why_es?: string;
+          why_en?: string;
           comments_count: number;
         },
         opts: { type?: boolean } = {},
@@ -243,7 +251,11 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         };
 
         const card = node.querySelector<HTMLElement>(".card");
-        if (card) card.dataset.comments = String(item.comments_count);
+        if (card) {
+          card.dataset.comments = String(item.comments_count);
+          card.dataset.whyEs = item.why_es ?? item.why;
+          if (item.why_en) card.dataset.whyEn = item.why_en;
+        }
 
         set("title", item.title);
         set("repo", item.repo_full_name);
@@ -463,9 +475,10 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         if (userSearched || items.length === 0) return;
 
         const english = getLocale() === "en";
-        for (const item of items.slice(0, 10)) {
+        for (const item of items) {
+          const why = (english ? (item.why_en ?? item.why) : item.why) || item.why;
           await showCard(
-            { ...item, why: (english ? (item.why_en ?? item.why) : item.why) || item.why },
+            { ...item, why, why_es: item.why, why_en: item.why_en },
             { type: false },
           );
         }
