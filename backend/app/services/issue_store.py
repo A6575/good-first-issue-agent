@@ -16,8 +16,8 @@ from datetime import datetime, timedelta
 
 from sqlmodel import Session, select
 
-from app.github_client import GitHubSource, IssueItem, RepoInfo, SearchResult
-from app.models import IssueCache, utcnow
+from app.services.github_client import GitHubSource, IssueItem, RepoInfo, SearchResult
+from app.db.models import IssueCache, utcnow
 
 CACHE_TTL_HOURS = 6
 

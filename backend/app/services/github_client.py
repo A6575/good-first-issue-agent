@@ -21,11 +21,11 @@ import httpx
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from app.heuristics import body_snippet
-from app.models import HttpETag
+from app.services.heuristics import body_snippet
+from app.db.models import HttpETag
 
 GITHUB_API = "https://api.github.com"
-FIXTURES_DIR = Path(__file__).resolve().parent.parent / "tests" / "fixtures"
+FIXTURES_DIR = Path(__file__).resolve().parent.parent.parent / "tests" / "fixtures"
 
 # La Search API no devuelve el lenguaje del repo. Muchos repos lo ponen como label.
 KNOWN_LANGUAGES = {
@@ -345,7 +345,7 @@ def make_github_source(
     """Punto único de elección. El agente y el job nunca construyen clientes a mano."""
     if use_fixtures:
         return FixtureGitHubSource()
-    from app.config import get_settings
+    from app.core.config import get_settings
 
     resolved = token if token is not None else get_settings().github_token
     return HttpGitHubSource(resolved, etag_store=etag_store)

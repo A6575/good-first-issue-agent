@@ -2,7 +2,7 @@
 
 Herramientas: `search_cached_issues` y `get_repo_activity`.
 Reutiliza la caché de Neon (`IssueCache`) y las heurísticas deterministas.
-Arranque independiente: `python -m app.mcp_server`.
+Arranque independiente: `python -m app.services.mcp_server`.
 """
 
 from __future__ import annotations
@@ -12,10 +12,10 @@ from typing import Any
 from mcp.server import MCPServer
 from sqlmodel import Session
 
-from app.db import get_engine, init_db
-from app.github_client import make_github_source
-from app.heuristics import body_snippet, passes_heuristics
-from app.issue_store import CachedIssueSource
+from app.db.engine import get_engine, init_db
+from app.services.github_client import make_github_source
+from app.services.heuristics import body_snippet, passes_heuristics
+from app.services.issue_store import CachedIssueSource
 
 
 def _session_factory() -> Session:

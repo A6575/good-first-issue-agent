@@ -9,7 +9,7 @@ from typing import Protocol
 
 import httpx
 
-from app.config import Settings, get_settings
+from app.core.config import Settings, get_settings
 
 GEMINI_MODEL = "gemini-flash-lite-latest"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"

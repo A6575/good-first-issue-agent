@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
-from app.github_client import IssueItem, RepoInfo
-from app.heuristics import (
+from app.services.github_client import IssueItem, RepoInfo
+from app.services.heuristics import (
     body_snippet,
     has_no_pull_request,
     is_low_complexity,

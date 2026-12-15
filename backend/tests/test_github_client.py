@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app.github_client import (
+from app.services.github_client import (
     build_query,
     FixtureGitHubSource,
     GitHubError,

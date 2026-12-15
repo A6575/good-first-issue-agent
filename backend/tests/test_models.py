@@ -2,8 +2,8 @@ from pathlib import Path
 
 from sqlmodel import Session, select
 
-from app.db import PostgresBackend, SqliteBackend, choose_backend, create_engine_for, init_db
-from app.models import DailyBudget, ExplanationCache, HttpETag, IssueCache
+from app.db.engine import PostgresBackend, SqliteBackend, choose_backend, create_engine_for, init_db
+from app.db.models import DailyBudget, ExplanationCache, HttpETag, IssueCache
 
 
 def test_choose_backend_uses_sqlite_without_database_url(tmp_path: Path) -> None:

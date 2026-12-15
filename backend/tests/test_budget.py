@@ -3,8 +3,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlmodel import Session
 
-from app.budget import BudgetGuard, DailyBudgetExceeded, IpRateLimiter, today_key
-from app.db import SqliteBackend, create_engine_for, init_db
+from app.core.budget import BudgetGuard, DailyBudgetExceeded, IpRateLimiter, today_key
+from app.db.engine import SqliteBackend, create_engine_for, init_db
 
 
 @pytest.fixture

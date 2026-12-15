@@ -15,12 +15,12 @@ from typing import Protocol
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
-from app import models  # noqa: F401  (registra las tablas en SQLModel.metadata)
-from app.config import get_settings
+from app.db import models  # noqa: F401  (registra las tablas en SQLModel.metadata)
+from app.core.config import get_settings
 
 log = logging.getLogger(__name__)
 
-BACKEND_DIR = Path(__file__).resolve().parent.parent
+BACKEND_DIR = Path(__file__).resolve().parent.parent.parent  # app/db/engine.py
 
 
 class DatabaseBackend(Protocol):

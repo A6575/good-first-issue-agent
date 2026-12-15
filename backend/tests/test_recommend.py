@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from sqlmodel import Session
 
 from app import main
-from app.agent import (
+from app.services.agent import (
     RecommendRequest,
     Services,
     normalize_skills,
@@ -11,10 +11,10 @@ from app.agent import (
     skills_hash,
     topics_from_skills,
 )
-from app.budget import BudgetGuard, IpRateLimiter
-from app.db import SqliteBackend, create_engine_for, init_db
-from app.github_client import FixtureGitHubSource, GitHubRateLimited
-from app.llm_client import NullClient
+from app.core.budget import BudgetGuard, IpRateLimiter
+from app.db.engine import SqliteBackend, create_engine_for, init_db
+from app.services.github_client import FixtureGitHubSource, GitHubRateLimited
+from app.services.llm_client import NullClient
 
 
 @pytest.fixture

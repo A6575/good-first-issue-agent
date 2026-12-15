@@ -8,10 +8,10 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
-from app.models import utcnow
+from app.db.models import utcnow
 
 if TYPE_CHECKING:  # evita el import circular github_client -> heuristics
-    from app.github_client import IssueItem, RepoInfo
+    from app.services.github_client import IssueItem, RepoInfo
 
 MAX_BODY_CHARS = 1500
 MAX_COMMENTS = 10

@@ -13,8 +13,8 @@ from datetime import datetime, timezone
 
 from sqlmodel import Session
 
-from app.config import get_settings
-from app.models import DailyBudget, utcnow
+from app.core.config import get_settings
+from app.db.models import DailyBudget, utcnow
 
 
 class DailyBudgetExceeded(Exception):

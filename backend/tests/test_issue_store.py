@@ -4,10 +4,10 @@ import pytest
 from sqlalchemy.engine import Engine
 from sqlmodel import Session
 
-from app.db import SqliteBackend, create_engine_for, init_db
-from app.github_client import FixtureGitHubSource, SearchResult
-from app.issue_store import CachedIssueSource
-from app.models import utcnow
+from app.db.engine import SqliteBackend, create_engine_for, init_db
+from app.services.github_client import FixtureGitHubSource, SearchResult
+from app.services.issue_store import CachedIssueSource
+from app.db.models import utcnow
 
 
 class CountingSource:

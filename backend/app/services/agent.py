@@ -16,11 +16,11 @@ from typing import Any
 from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session, select
 
-from app.budget import BudgetGuard, DailyBudgetExceeded
-from app.config import Settings, get_settings
-from app.github_client import MAX_QUERY_TERMS, GitHubSource, IssueItem
-from app.heuristics import body_snippet, passes_heuristics
-from app.llm_client import (
+from app.core.budget import BudgetGuard, DailyBudgetExceeded
+from app.core.config import Settings, get_settings
+from app.services.github_client import MAX_QUERY_TERMS, GitHubSource, IssueItem
+from app.services.heuristics import body_snippet, passes_heuristics
+from app.services.llm_client import (
     GEMINI_MODEL,
     LLMClient,
     LLMError,
@@ -29,7 +29,7 @@ from app.llm_client import (
     is_rate_limit,
     make_llm_client,
 )
-from app.models import ExplanationCache
+from app.db.models import ExplanationCache
 
 MAX_TOOL_CALLS = 2
 MAX_CANDIDATES = 5
@@ -357,7 +357,7 @@ async def explain_with_agent(
 
 def make_source_for_agent() -> GitHubSource:
     """El agente reutiliza el cliente de GitHub con caché del proceso."""
-    from app.github_client import make_github_source
+    from app.services.github_client import make_github_source
 
     return make_github_source()
 
