@@ -1,0 +1,69 @@
+name: pages
+
+# Construye el frontend de Astro y lo publica en GitHub Pages.
+# También se puede llamar desde `refresh-nightly.yml` con un snapshot recién hecho.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      snapshot_artifact:
+        description: "Nombre del artifact que contiene snapshot.json (vacío = ninguno)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descargar snapshot del job nocturno
+        if: inputs.snapshot_artifact != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.snapshot_artifact }}
+          path: frontend/public
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Instalar dependencias
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Construir el sitio
+        working-directory: frontend
+        run: pnpm run build
+        env:
+          PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL }}
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -38,10 +38,12 @@ class BudgetGuard:
         *,
         limit: int | None = None,
         clock: Callable[[], datetime] = utcnow,
+        table: type = DailyBudget,
     ) -> None:
         self._session_factory = session_factory
         self._limit = limit
         self._clock = clock
+        self._table = table
 
     @property
     def limit(self) -> int:
@@ -49,7 +51,7 @@ class BudgetGuard:
 
     def used(self) -> int:
         with self._session_factory() as session:
-            row = session.get(DailyBudget, today_key(self._clock()))
+            row = session.get(self._table, today_key(self._clock()))
             return row.llm_calls if row else 0
 
     def remaining(self) -> int:
@@ -59,9 +61,9 @@ class BudgetGuard:
         """Descuenta `calls` del día. Lanza `DailyBudgetExceeded` si no cabe."""
         with self._session_factory() as session:
             day = today_key(self._clock())
-            row = session.get(DailyBudget, day)
+            row = session.get(self._table, day)
             if row is None:
-                row = DailyBudget(date_utc=day, llm_calls=0)
+                row = self._table(date_utc=day, llm_calls=0)
             if row.llm_calls + calls > self.limit:
                 raise DailyBudgetExceeded(f"tope diario de {self.limit} llamadas alcanzado")
             row.llm_calls += calls

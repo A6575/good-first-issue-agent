@@ -1,0 +1,51 @@
+name: refresh snapshot
+
+# Genera frontend/public/snapshot.json cada noche y vuelve a publicar el sitio.
+# El snapshot no se commitea: viaja como artifact hasta el job de Pages.
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Instalar dependencias
+        working-directory: backend
+        run: pip install -r requirements.txt
+
+      - name: Generar snapshot.json
+        working-directory: backend
+        run: python -m app.jobs.refresh_issues --out ../frontend/public/snapshot.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          IP_HASH_SALT: ${{ secrets.IP_HASH_SALT }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: snapshot
+          path: frontend/public/snapshot.json
+          retention-days: 1
+
+  deploy:
+    needs: refresh
+    uses: ./.github/workflows/pages.yml
+    with:
+      snapshot_artifact: snapshot

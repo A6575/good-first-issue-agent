@@ -230,6 +230,7 @@ __marimo__/
 .agent-workspace/
 .freebuff/
 .agents/
+.cloud-attachments/
 AGENTS.md
 CONTEXT.md
 SPEC.md
@@ -238,3 +239,6 @@ SPEC.md
 node_modules/
 dist/
 .astro/
+
+# Lo genera el job nocturno (backend/app/jobs/refresh_issues.py)
+frontend/public/snapshot.json

@@ -14,6 +14,7 @@ from app.core.budget import (
     today_key,
 )
 from app.db.engine import SqliteBackend, create_engine_for, init_db
+from app.db.models import JobBudget
 
 
 @pytest.fixture
@@ -104,6 +105,15 @@ def test_ip_daily_guard_resets_next_day(session_factory) -> None:
 
     tomorrow = IpDailyGuard(session_factory, limit=1, clock=lambda: now + timedelta(days=1))
     assert tomorrow.remaining("h") == 1
+
+
+def test_job_budget_has_its_own_table(session_factory) -> None:
+    live = BudgetGuard(session_factory, limit=10)
+    job = BudgetGuard(session_factory, limit=10, table=JobBudget)
+
+    assert job.consume(3) == 7
+    assert job.used() == 3
+    assert live.used() == 0
 
 
 def test_ip_daily_refund_gives_the_search_back(session_factory) -> None:

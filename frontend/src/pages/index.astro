@@ -5,6 +5,9 @@ import "../styles/global.css";
 import idleSheet from "../assets/sprites/gfi-agent-idle-sheet.svg";
 import thinkingSheet from "../assets/sprites/gfi-agent-thinking-sheet.svg";
 import foundSheet from "../assets/sprites/gfi-agent-found-sheet.svg";
+
+// GitHub Pages sirve el sitio bajo /good-first-issue-agent, sin barra final.
+const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 
 <!doctype html>
@@ -17,7 +20,7 @@ import foundSheet from "../assets/sprites/gfi-agent-found-sheet.svg";
       name="description"
       content="Recomendaciones de issues reales de GitHub para empezar a contribuir. Filtra por tus habilidades y tu lenguaje."
     />
-    <link rel="icon" href={`${import.meta.env.BASE_URL}favicon.svg`} type="image/svg+xml" />
+    <link rel="icon" href={`${basePath}favicon.svg`} type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -74,7 +77,7 @@ import foundSheet from "../assets/sprites/gfi-agent-found-sheet.svg";
     </template>
 
     <script>
-      import { ApiError, checkHealth, recommend } from "../lib/api";
+      import { ApiError, checkHealth, fetchSnapshot, recommend } from "../lib/api";
 
       const form = document.querySelector<HTMLFormElement>("#search-form")!;
       const skillsInput = document.querySelector<HTMLInputElement>("#skills")!;
@@ -126,14 +129,17 @@ import foundSheet from "../assets/sprites/gfi-agent-found-sheet.svg";
         }
       }
 
-      async function showCard(item: {
-        title: string;
-        repo_full_name: string;
-        url: string;
-        labels: string[];
-        why: string;
-        comments_count: number;
-      }) {
+      async function showCard(
+        item: {
+          title: string;
+          repo_full_name: string;
+          url: string;
+          labels: string[];
+          why: string;
+          comments_count: number;
+        },
+        opts: { type?: boolean } = {},
+      ) {
         const node = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
         const set = (field: string, value: string) => {
           const target = node.querySelector<HTMLElement>(`[data-field="${field}"]`);
@@ -170,13 +176,16 @@ import foundSheet from "../assets/sprites/gfi-agent-found-sheet.svg";
 
         resultsEl.append(node);
         const whyEl = node.querySelector<HTMLElement>('[data-field="why"]');
-        if (whyEl) await typeText(whyEl, item.why);
+        if (whyEl && opts.type !== false) await typeText(whyEl, item.why);
       }
 
       let inFlight = false;
+      let userSearched = false;
+      let snapshotShown = false;
 
       async function run() {
         if (inFlight) return;
+        userSearched = true;
 
         const skills = skillsInput.value.trim();
         if (skills.length === 0) {
@@ -339,8 +348,27 @@ import foundSheet from "../assets/sprites/gfi-agent-found-sheet.svg";
         }
       });
 
+      /** Pinta el resumen nocturno mientras la API despierta. */
+      async function showSnapshot() {
+        const snapshot = await fetchSnapshot(AbortSignal.timeout(5_000));
+        const items = snapshot?.recommendations ?? [];
+        if (userSearched || items.length === 0) return;
+
+        for (const item of items.slice(0, 10)) await showCard(item, { type: false });
+        snapshotShown = true;
+        const day = snapshot?.generated_at ? new Date(snapshot.generated_at) : null;
+        const when = day && !Number.isNaN(day.getTime())
+          ? day.toLocaleDateString("es-ES", { day: "numeric", month: "short" })
+          : "anoche";
+        setStatus(`estos ${items.length} issues vienen del resumen nocturno (${when}).`, "idle");
+      }
+
       void (async () => {
-        const alive = await checkHealth(AbortSignal.timeout(5_000));
+        const [, alive] = await Promise.all([
+          showSnapshot(),
+          checkHealth(AbortSignal.timeout(5_000)),
+        ]);
+        if (snapshotShown || userSearched) return;
         setStatus(
           alive
             ? "agente en vivo, listo para buscar."

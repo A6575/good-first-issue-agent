@@ -1,0 +1,171 @@
+"""Job nocturno: refresca la caché de Neon y exporta `frontend/public/snapshot.json`.
+
+Así el visitante ve issues al instante, aunque la API de Render esté dormida.
+
+Uso:
+    python -m app.jobs.refresh_issues [--out RUTA] [--limit N] [--no-llm]
+
+El job tiene su propio presupuesto de LLM (`JobBudget`): no gasta el cupo de los
+visitantes. Si no hay clave o el proveedor falla, escribe motivos de reglas.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+from collections.abc import Iterable, Sequence
+from pathlib import Path
+
+from sqlmodel import Session
+
+from app.core.budget import BudgetGuard, DailyBudgetExceeded
+from app.core.config import get_settings
+from app.db.engine import BACKEND_DIR, get_engine, init_db
+from app.db.models import JobBudget, utcnow
+from app.services.heuristics import passes_heuristics
+from app.services.agent import explain_with_agent, rules_why
+from app.services.github_client import GitHubSource, IssueItem, SqlETagStore, make_github_source
+from app.services.issue_store import CachedIssueSource
+from app.services.llm_client import LLMClient, LLMError, make_llm_client
+
+log = logging.getLogger(__name__)
+
+MAX_SNAPSHOT_ISSUES = 20
+SEARCH_LIMIT_PER_SEED = 8
+DEFAULT_OUT = BACKEND_DIR.parent / "frontend" / "public" / "snapshot.json"
+
+# Consultas fijas: dan una mezcla estable de lenguajes populares para principiantes.
+SEED_QUERIES: tuple[tuple[str | None, tuple[str, ...]], ...] = (
+    ("python", ()),
+    ("javascript", ("docs",)),
+    ("typescript", ()),
+    ("go", ()),
+    ("rust", ("docs",)),
+    ("java", ()),
+)
+
+
+def _session_factory() -> Session:
+    return Session(get_engine())
+
+
+async def collect_issues(
+    source: GitHubSource,
+    *,
+    seeds: Iterable[tuple[str | None, Sequence[str]]] = SEED_QUERIES,
+    limit: int = MAX_SNAPSHOT_ISSUES,
+) -> list[IssueItem]:
+    """Junta issues que pasan las heurísticas, sin repetir `issue_id`."""
+    picked: dict[int, IssueItem] = {}
+    for language, keywords in seeds:
+        result = await source.search_issues(
+            language=language,
+            keywords=list(keywords) or None,
+            limit=SEARCH_LIMIT_PER_SEED,
+        )
+        names = list(dict.fromkeys(i.repo_full_name for i in result.items if i.repo_full_name))
+        repos = await asyncio.gather(*(source.get_repo(name) for name in names))
+        by_name = dict(zip(names, repos))
+        for item in result.items:
+            if item.issue_id in picked:
+                continue
+            if passes_heuristics(item, by_name.get(item.repo_full_name)):
+                picked[item.issue_id] = item
+            if len(picked) >= limit:
+                return list(picked.values())
+    return list(picked.values())
+
+
+async def build_snapshot(
+    source: GitHubSource,
+    *,
+    llm: LLMClient | None = None,
+    budget: BudgetGuard | None = None,
+    seeds: Iterable[tuple[str | None, Sequence[str]]] = SEED_QUERIES,
+    limit: int = MAX_SNAPSHOT_ISSUES,
+    use_llm: bool = True,
+) -> dict:
+    """Devuelve el contenido de `snapshot.json` sin tocar el disco."""
+    items = await collect_issues(source, seeds=seeds, limit=limit)
+    whys: dict[int, str] = {}
+    used_rules = True
+
+    if items and use_llm and budget is not None:
+        try:
+            if budget.remaining() < len(items):
+                raise DailyBudgetExceeded("sin presupuesto para el resumen nocturno")
+            whys = await explain_with_agent(items, [], llm or make_llm_client())
+            for _ in whys:
+                budget.consume()
+            used_rules = len(whys) < len(items)
+        except (LLMError, DailyBudgetExceeded) as exc:
+            log.warning("sin explicaciones del LLM en el resumen: %s", exc)
+            whys = {}
+
+    recommendations = [
+        {
+            "issue_id": item.issue_id,
+            "title": item.title,
+            "url": item.url,
+            "repo_full_name": item.repo_full_name,
+            "language": item.language,
+            "comments_count": item.comments_count,
+            "labels": item.labels,
+            "why": whys.get(item.issue_id) or rules_why(item, []),
+            "from_cache": item.issue_id in whys,
+        }
+        for item in items
+    ]
+    return {
+        "generated_at": utcnow().isoformat(timespec="seconds"),
+        "source": "rules" if used_rules else "agent",
+        "stale": used_rules,
+        "budget_left": None,
+        "ip_budget_left": None,
+        "recommendations": recommendations,
+    }
+
+
+def write_snapshot(payload: dict, path: Path | str = DEFAULT_OUT) -> Path:
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return target
+
+
+def main_services() -> tuple[GitHubSource, LLMClient, BudgetGuard]:
+    init_db()
+    source = CachedIssueSource(
+        make_github_source(etag_store=SqlETagStore(_session_factory)), _session_factory
+    )
+    budget = BudgetGuard(_session_factory, limit=get_settings().snapshot_llm_budget, table=JobBudget)
+    return source, make_llm_client(), budget
+
+
+async def main_async(
+    out: Path | str = DEFAULT_OUT,
+    *,
+    limit: int = MAX_SNAPSHOT_ISSUES,
+    use_llm: bool = True,
+) -> dict:
+    source, llm, budget = main_services()
+    payload = await build_snapshot(source, llm=llm, budget=budget, limit=limit, use_llm=use_llm)
+    target = write_snapshot(payload, out)
+    log.info("snapshot con %s issues en %s", len(payload["recommendations"]), target)
+    return payload
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Refresca issues y escribe snapshot.json")
+    parser.add_argument("--out", default=str(DEFAULT_OUT), help="ruta del snapshot")
+    parser.add_argument("--limit", type=int, default=MAX_SNAPSHOT_ISSUES)
+    parser.add_argument("--no-llm", action="store_true", help="solo motivos de reglas")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    asyncio.run(main_async(args.out, limit=args.limit, use_llm=not args.no_llm))
+
+
+if __name__ == "__main__":
+    main()
