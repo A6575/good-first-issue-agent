@@ -25,7 +25,13 @@ from app.core.config import get_settings
 from app.db.engine import BACKEND_DIR, get_engine, init_db
 from app.db.models import JobBudget, utcnow
 from app.services.agent import explain_bilingual, rules_why
-from app.services.github_client import GitHubSource, IssueItem, SqlETagStore, make_github_source
+from app.services.github_client import (
+    GitHubRateLimited,
+    GitHubSource,
+    IssueItem,
+    SqlETagStore,
+    make_github_source,
+)
 from app.services.heuristics import passes_heuristics
 from app.services.issue_store import CachedIssueSource
 from app.services.llm_client import LLMClient, LLMError, make_llm_client
@@ -34,6 +40,8 @@ log = logging.getLogger(__name__)
 
 MAX_SNAPSHOT_ISSUES = 20
 SEARCH_LIMIT_PER_SEED = 8
+MAX_RATE_LIMIT_RETRIES = 2
+MAX_WAIT_SECONDS = 90
 DEFAULT_OUT = BACKEND_DIR.parent / "frontend" / "public" / "snapshot.json"
 
 # Fixed queries: a stable mix of popular languages for beginners.
@@ -60,13 +68,30 @@ async def collect_issues(
     """Gather issues that pass the heuristics, without repeating `issue_id`."""
     picked: dict[int, IssueItem] = {}
     for language, keywords in seeds:
-        result = await source.search_issues(
-            language=language,
-            keywords=list(keywords) or None,
-            limit=SEARCH_LIMIT_PER_SEED,
-        )
-        names = list(dict.fromkeys(i.repo_full_name for i in result.items if i.repo_full_name))
-        repos = await asyncio.gather(*(source.get_repo(name) for name in names))
+        collected = None
+        for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
+            try:
+                result = await source.search_issues(
+                    language=language,
+                    keywords=list(keywords) or None,
+                    limit=SEARCH_LIMIT_PER_SEED,
+                )
+                names = list(
+                    dict.fromkeys(i.repo_full_name for i in result.items if i.repo_full_name)
+                )
+                repos = await asyncio.gather(*(source.get_repo(name) for name in names))
+                collected = (result, names, repos)
+                break
+            except GitHubRateLimited as exc:
+                if attempt >= MAX_RATE_LIMIT_RETRIES:
+                    log.warning("seed %s skipped: %s", language, exc)
+                else:
+                    wait = min(max(1, exc.retry_after), MAX_WAIT_SECONDS)
+                    log.warning("seed %s rate limited; waiting %ss: %s", language, wait, exc)
+                    await asyncio.sleep(wait)
+        if collected is None:
+            continue
+        result, names, repos = collected
         by_name = dict(zip(names, repos, strict=False))
         for item in result.items:
             if item.issue_id in picked:
