@@ -6,10 +6,19 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "check": "astro check",
+    "lint": "eslint src",
+    "test": "vitest run"
   },
   "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@eslint/js": "10.0.1",
     "astro": "^7.5.1",
-    "linguist-languages": "9.6.0"
+    "eslint": "^9.39.5",
+    "linguist-languages": "9.6.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "5.1.2"
   }
 }

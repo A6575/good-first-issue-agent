@@ -1,9 +1,9 @@
-"""Caché de búsquedas de GitHub en `IssueCache` con caducidad.
+"""Cache GitHub searches in `IssueCache` with an expiry time.
 
-La Search API de GitHub no manda `ETag`, así que el `304` no sirve ahí.
-Este decorador del `GitHubSource` evita llamadas repetidas: guarda los issues
-en Neon junto a la firma de la consulta y los reutiliza mientras sean recientes
-(TTL 6 h por defecto).
+The GitHub Search API sends no `ETag`, so `304` is not useful there. This
+`GitHubSource` decorator avoids repeated calls: it stores the issues in Neon
+next to the query signature and reuses them while they are fresh
+(6 h TTL by default).
 """
 
 from __future__ import annotations
@@ -16,15 +16,19 @@ from datetime import datetime, timedelta
 
 from sqlmodel import Session, select
 
-from app.services.github_client import GitHubSource, IssueItem, RepoInfo, SearchResult
 from app.db.models import IssueCache, utcnow
+from app.services.github_client import GitHubSource, IssueItem, RepoInfo, SearchResult
 
 CACHE_TTL_HOURS = 6
 
 
 def query_key(language: str | None, keywords: list[str] | None, limit: int) -> str:
     payload = json.dumps(
-        {"language": (language or "").lower(), "keywords": sorted(k.lower() for k in keywords or []), "limit": limit},
+        {
+            "language": (language or "").lower(),
+            "keywords": sorted(k.lower() for k in keywords or []),
+            "limit": limit,
+        },
         sort_keys=True,
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
@@ -51,7 +55,7 @@ def _row_to_item(row: IssueCache) -> IssueItem:
 
 
 class CachedIssueSource:
-    """Decorador: mismo `GitHubSource`, pero lee primero de `IssueCache`."""
+    """Decorator: same `GitHubSource`, but it reads `IssueCache` first."""
 
     def __init__(
         self,
@@ -67,7 +71,7 @@ class CachedIssueSource:
         self._clock = clock
         self._repos: dict[str, tuple[datetime, RepoInfo | None]] = {}
 
-    # --- caché -------------------------------------------------------------
+    # --- cache -------------------------------------------------------------
     def _read(self, key: str, limit: int, cutoff: datetime) -> list[IssueItem]:
         with self._session_factory() as session:
             rows = session.exec(

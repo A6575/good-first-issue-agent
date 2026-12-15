@@ -1,4 +1,4 @@
-"""Endpoints HTTP: solo JSON. La interfaz vive en `frontend/` (Astro)."""
+"""HTTP endpoints: JSON only. The interface lives in `frontend/` (Astro)."""
 
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ DAILY_LIMIT_DETAIL = "límite diario de búsquedas alcanzado"
 
 
 def _client_ip(request: Request) -> str:
-    """IP del visitante para el cupo diario.
+    """Visitor IP for the daily quota.
 
-    Se usa la última entrada de `X-Forwarded-For`: es la que añade el proxy de
-    Render. Las de la izquierda las puede inventar el cliente, así que no valen
-    para limitar. Sin la cabecera se usa la IP de la conexión.
+    It uses the last entry of `X-Forwarded-For`: that is the one the Render
+    proxy adds. Entries on the left can be made up by the client, so they are
+    useless to rate limit. Without the header we use the connection IP.
     """
     forwarded = request.headers.get("x-forwarded-for", "")
     hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
@@ -55,7 +55,7 @@ async def recommend_endpoint(payload: RecommendRequest, request: Request) -> Rec
             headers={"Retry-After": str(current.limiter.retry_after(ip))},
         )
 
-    # Reserva una búsqueda del día antes de gastar llamadas a GitHub.
+    # Reserve one search of the day before spending GitHub calls.
     ip_hash = hash_ip(ip)
     ip_budget_left: int | None = None
     if current.ip_daily is not None:

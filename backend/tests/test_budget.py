@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 from sqlmodel import Session
@@ -25,7 +25,7 @@ def session_factory(tmp_path):
 
 
 def test_today_key_is_utc_date() -> None:
-    moment = datetime(2026, 12, 13, 23, 30, tzinfo=timezone.utc)
+    moment = datetime(2026, 12, 13, 23, 30, tzinfo=UTC)
     assert today_key(moment) == "2026-12-13"
     assert today_key(moment.astimezone(timezone(timedelta(hours=-5)))) == "2026-12-13"
 
@@ -41,7 +41,7 @@ def test_consume_stops_at_limit(session_factory) -> None:
 
 
 def test_budget_resets_next_day(session_factory) -> None:
-    now = datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
     guard = BudgetGuard(session_factory, limit=1, clock=lambda: now)
     guard.consume()
 
@@ -73,7 +73,7 @@ def test_hash_ip_hides_the_address() -> None:
 
 
 def test_seconds_until_midnight_is_retry_after() -> None:
-    now = datetime(2026, 12, 13, 23, 30, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 13, 23, 30, tzinfo=UTC)
 
     assert seconds_until_utc_midnight(now) == 1800
 
@@ -99,7 +99,7 @@ def test_ip_daily_guard_is_per_ip(session_factory) -> None:
 
 
 def test_ip_daily_guard_resets_next_day(session_factory) -> None:
-    now = datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
     guard = IpDailyGuard(session_factory, limit=1, clock=lambda: now)
     guard.consume("h")
 

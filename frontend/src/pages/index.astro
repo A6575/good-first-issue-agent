@@ -6,7 +6,7 @@ import idleSheet from "../assets/sprites/gfi-agent-idle-sheet.svg";
 import thinkingSheet from "../assets/sprites/gfi-agent-thinking-sheet.svg";
 import foundSheet from "../assets/sprites/gfi-agent-found-sheet.svg";
 
-// GitHub Pages sirve el sitio bajo /good-first-issue-agent, sin barra final.
+// GitHub Pages serves the site under /good-first-issue-agent, with no trailing slash.
 const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 ---
 
@@ -21,6 +21,8 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       content="Recomendaciones de issues reales de GitHub para empezar a contribuir. Filtra por tus habilidades y tu lenguaje."
     />
     <link rel="icon" href={`${basePath}favicon.svg`} type="image/svg+xml" />
+    <link rel="alternate" hreflang="es" href={`${basePath}`} />
+    <link rel="alternate" hreflang="en" href={`${basePath}?lang=en`} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -33,8 +35,17 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       <header class="site-header">
         <div class="site-header__text">
           <h1>good-first-issue-agent</h1>
-          <p>agente + caché · $0/mes</p>
+          <p data-i18n="app.tagline">agente + caché · $0/mes</p>
         </div>
+        <button
+          type="button"
+          class="lang"
+          id="lang-toggle"
+          data-lang-toggle
+          aria-label="Switch to English"
+        >
+          EN
+        </button>
         <div
           class="agent__sprite"
           id="agent-sprite"
@@ -47,8 +58,10 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
       <main>
         <div class="intro">
-          <p><span aria-hidden="true">#</span> Dime qué sabes y te busco un issue para empezar hoy.</p>
-          <p>
+          <p><span aria-hidden="true">#</span> <span data-i18n="app.intro1"
+              >Dime qué sabes y te busco un issue para empezar hoy.</span
+            ></p>
+          <p data-i18n="app.intro2">
             Salen issues reales de GitHub, sin responsable y con el repositorio activo. Cada
             tarjeta trae el motivo de la recomendación.
           </p>
@@ -61,11 +74,18 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           <span class="caret" id="status-caret" aria-hidden="true" hidden></span>
         </p>
 
-        <ul id="results" class="results" aria-label="Recomendaciones" tabindex="-1"></ul>
+        <ul
+          id="results"
+          class="results"
+          data-i18n-aria-label="results.label"
+          aria-label="Recomendaciones"
+          tabindex="-1"
+        >
+        </ul>
       </main>
 
       <footer class="site-footer">
-        <p>
+        <p data-i18n="app.footer">
           Datos de la API de GitHub. Si la API en Render está dormida, la primera búsqueda puede
           tardar hasta un minuto.
         </p>
@@ -78,6 +98,15 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
     <script>
       import { ApiError, checkHealth, fetchSnapshot, recommend } from "../lib/api";
+      import {
+        applyLocale,
+        detectLocale,
+        getLocale,
+        localize,
+        msg,
+        saveLocale,
+        type MessageKey,
+      } from "../lib/i18n";
 
       const form = document.querySelector<HTMLFormElement>("#search-form")!;
       const skillsInput = document.querySelector<HTMLInputElement>("#skills")!;
@@ -93,14 +122,72 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       const resultsEl = document.querySelector<HTMLUListElement>("#results")!;
       const template = document.querySelector<HTMLTemplateElement>("#card-template")!;
       const submitButton = form.querySelector<HTMLButtonElement>(".run")!;
+      const langToggle = document.querySelector<HTMLButtonElement>("#lang-toggle")!;
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-      function setStatus(text: string, state: "idle" | "busy" | "done" | "error" = "idle") {
-        statusText.textContent = text;
+      // The URL parameter wins, then the saved choice, then the browser language.
+      const urlLang = new URLSearchParams(window.location.search).get("lang");
+      applyLocale(urlLang === "en" || urlLang === "es" ? urlLang : detectLocale());
+
+      type StatusState = "idle" | "busy" | "done" | "error";
+      type StatusVars = Record<string, string | number>;
+
+      let lastStatus: { key: MessageKey; vars: StatusVars; extra?: MessageKey; extraVars: StatusVars } =
+        { key: "status.checking", vars: {}, extraVars: {} };
+
+      /** Format the snapshot date in the current language ("14 dic" / "Dec 14"). */
+      function formatWhen(value: string): string {
+        const english = getLocale() === "en";
+        const date = value ? new Date(value) : null;
+        if (!date || Number.isNaN(date.getTime())) return english ? "last night" : "anoche";
+        return date.toLocaleDateString(english ? "en-US" : "es-ES", {
+          day: "numeric",
+          month: "short",
+        });
+      }
+
+      function renderStatus() {
+        const vars: StatusVars = { ...lastStatus.vars };
+        if (lastStatus.key === "status.snapshot") {
+          vars.when = formatWhen(String(vars.when ?? ""));
+        }
+        const state: StatusState =
+          lastStatus.key === "status.busy" || lastStatus.key === "status.writing"
+            ? "busy"
+            : statusEl.dataset.state === "error"
+              ? "error"
+              : lastStatus.key.startsWith("status.done") || lastStatus.key === "status.empty"
+                ? "done"
+                : "idle";
+        statusText.textContent =
+          msg(lastStatus.key, vars) +
+          (lastStatus.extra ? msg(lastStatus.extra, lastStatus.extraVars) : "");
         statusEl.dataset.state = state;
         statusCaret.hidden = state !== "busy";
         agentSprite.dataset.state =
           state === "busy" ? "thinking" : state === "done" ? "found" : "idle";
+      }
+
+      function setStatus(key: MessageKey, state: StatusState = "idle", vars: StatusVars = {}) {
+        lastStatus = { key, vars, extraVars: {} };
+        statusEl.dataset.state = state;
+        renderStatus();
+      }
+
+      /** Add the remaining-quota sentence after the base status. */
+      function setStatusWithQuota(
+        key: MessageKey,
+        state: StatusState,
+        left: number | null,
+      ) {
+        lastStatus = {
+          key,
+          vars: {},
+          extra: left == null ? undefined : "status.quota",
+          extraVars: left == null ? {} : { n: left },
+        };
+        statusEl.dataset.state = state;
+        renderStatus();
       }
 
       function clearResults() {
@@ -111,7 +198,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         return new Promise((resolve) => setTimeout(resolve, ms));
       }
 
-      /** Escribe el texto poco a poco. Con movimiento reducido lo pone de golpe. */
+      /** Type the text little by little. Reduced motion writes it at once. */
       async function typeText(el: HTMLElement, text: string) {
         if (reducedMotion.matches) {
           el.textContent = text;
@@ -119,13 +206,22 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         }
         el.textContent = "";
         const chars = Array.from(text);
-        const step = 1000 / 90; // ~90 caracteres por segundo
+        const step = 1000 / 90; // ~90 characters per second
         let next = performance.now();
         for (let i = 0; i < chars.length; i += 2) {
           el.textContent += chars.slice(i, i + 2).join("");
           next += step * 2;
           const wait = next - performance.now();
           if (wait > 0) await sleep(wait);
+        }
+      }
+
+      /** Rewrite the card meta line after a language switch. */
+      function retranslateCards() {
+        for (const card of resultsEl.querySelectorAll<HTMLElement>(".card")) {
+          const meta = card.querySelector<HTMLElement>('[data-field="meta"]');
+          const count = card.dataset.comments;
+          if (meta && count) meta.textContent = msg("card.comments", { n: Number(count) });
         }
       }
 
@@ -146,10 +242,14 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           if (target) target.textContent = value;
         };
 
+        const card = node.querySelector<HTMLElement>(".card");
+        if (card) card.dataset.comments = String(item.comments_count);
+
         set("title", item.title);
         set("repo", item.repo_full_name);
-        set("meta", `${item.comments_count} comentarios`);
+        set("meta", msg("card.comments", { n: item.comments_count }));
         set("why-text", item.why);
+        set("why", item.why);
 
         set("link-title", `: ${item.title}`);
 
@@ -174,6 +274,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           }
         }
 
+        localize(node);
         resultsEl.append(node);
         const whyEl = node.querySelector<HTMLElement>('[data-field="why"]');
         if (whyEl && opts.type !== false) await typeText(whyEl, item.why);
@@ -194,7 +295,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             once: true,
           });
           skillsInput.focus();
-          setStatus("escribe al menos una habilidad.", "error");
+          setStatus("status.needSkill", "error");
           return;
         }
 
@@ -202,7 +303,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         submitButton.disabled = true;
         resultsEl.setAttribute("aria-busy", "true");
         clearResults();
-        setStatus("consultando GitHub y el agente…", "busy");
+        setStatus("status.busy", "busy");
 
         try {
           const data = await recommend(
@@ -210,16 +311,17 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
               skills,
               language: languageInput.value.trim() || null,
               limit: 3,
+              locale: getLocale(),
             },
             AbortSignal.timeout(120_000),
           );
 
           if (data.recommendations.length === 0) {
-            setStatus("no encontré issues para eso. Prueba con otros temas.", "done");
+            setStatus("status.empty", "done");
             return;
           }
 
-          setStatus("escribiendo recomendaciones…", "busy");
+          setStatus("status.writing", "busy");
           statusEl.scrollIntoView({
             behavior: reducedMotion.matches ? "auto" : "smooth",
             block: "start",
@@ -230,27 +332,22 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             await showCard(item);
           }
 
-          const left = data.ip_budget_left;
-          const quota = left == null ? "" : ` te quedan ${left} búsquedas hoy.`;
-          setStatus(
-            data.stale ? `listo (algunos motivos vienen de las reglas).${quota}` : `listo.${quota}`,
+          setStatusWithQuota(
+            data.stale ? "status.doneRules" : "status.done",
             "done",
+            data.ip_budget_left,
           );
         } catch (error) {
           if (error instanceof ApiError && error.status === 429) {
             const wait = error.retryAfter ?? 60;
-            setStatus(
-              wait >= 600
-                ? "ya no te quedan búsquedas hoy. Vuelve después de medianoche UTC."
-                : `demasiadas búsquedas. Espera ${wait} s y vuelve a intentar.`,
-              "error",
-            );
+            if (wait >= 600) setStatus("status.quotaExhausted", "error");
+            else setStatus("status.rateLimited", "error", { n: wait });
           } else if (error instanceof ApiError && error.status === 503) {
-            setStatus("GitHub no responde ahora mismo. Prueba en un minuto.", "error");
+            setStatus("status.githubDown", "error");
           } else if (error instanceof DOMException && error.name === "TimeoutError") {
-            setStatus("la API tardó demasiado. Vuelve a intentarlo.", "error");
+            setStatus("status.timeout", "error");
           } else {
-            setStatus("no pude hablar con la API. Revisa tu conexión.", "error");
+            setStatus("status.network", "error");
           }
         } finally {
           inFlight = false;
@@ -259,13 +356,21 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         }
       }
 
+      langToggle.addEventListener("click", () => {
+        const next = getLocale() === "es" ? "en" : "es";
+        saveLocale(next);
+        applyLocale(next);
+        retranslateCards();
+        renderStatus();
+      });
+
       form.addEventListener("submit", (event) => {
         event.preventDefault();
         closeListbox();
         void run();
       });
 
-      // Combobox accesible para el selector de lenguaje
+      // Accessible combobox for the language picker
       let activeIndex = -1;
 
       function visibleOptions(): HTMLLIElement[] {
@@ -343,24 +448,31 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       });
 
       document.addEventListener("click", (event) => {
-        if (!languageInput.contains(event.target as Node) && !languageListbox.contains(event.target as Node)) {
+        if (
+          !languageInput.contains(event.target as Node) &&
+          !languageListbox.contains(event.target as Node)
+        ) {
           closeListbox();
         }
       });
 
-      /** Pinta el resumen nocturno mientras la API despierta. */
+      /** Paint the nightly summary while the API wakes up. */
       async function showSnapshot() {
         const snapshot = await fetchSnapshot(AbortSignal.timeout(5_000));
         const items = snapshot?.recommendations ?? [];
         if (userSearched || items.length === 0) return;
 
-        for (const item of items.slice(0, 10)) await showCard(item, { type: false });
+        const english = getLocale() === "en";
+        for (const item of items.slice(0, 10)) {
+          await showCard(
+            { ...item, why: (english ? (item.why_en ?? item.why) : item.why) || item.why },
+            { type: false },
+          );
+        }
         snapshotShown = true;
         const day = snapshot?.generated_at ? new Date(snapshot.generated_at) : null;
-        const when = day && !Number.isNaN(day.getTime())
-          ? day.toLocaleDateString("es-ES", { day: "numeric", month: "short" })
-          : "anoche";
-        setStatus(`estos ${items.length} issues vienen del resumen nocturno (${when}).`, "idle");
+        const iso = day && !Number.isNaN(day.getTime()) ? day.toISOString() : "";
+        setStatus("status.snapshot", "idle", { n: items.length, when: iso });
       }
 
       void (async () => {
@@ -369,11 +481,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           checkHealth(AbortSignal.timeout(5_000)),
         ]);
         if (snapshotShown || userSearched) return;
-        setStatus(
-          alive
-            ? "agente en vivo, listo para buscar."
-            : "el agente en vivo está dormido. La primera búsqueda puede tardar hasta un minuto.",
-        );
+        setStatus(alive ? "status.live" : "status.dormant");
       })();
     </script>
   </body>

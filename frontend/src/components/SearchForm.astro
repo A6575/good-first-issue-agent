@@ -1,8 +1,8 @@
 ---
 import * as linguist from "linguist-languages";
 
-// Lista oficial de GitHub Linguist (la misma que usa la búsqueda de GitHub).
-// Se lee al compilar: no viaja al navegador ningún dato del paquete.
+// Official GitHub Linguist list (the same one the GitHub search uses).
+// It is read at build time: no package data reaches the browser.
 type LinguistLanguage = { name: string; type?: string };
 
 const languages = Object.values(linguist as Record<string, unknown>)
@@ -18,7 +18,7 @@ const languages = Object.values(linguist as Record<string, unknown>)
 <search>
   <form id="search-form" class="search" novalidate>
     <div class="field">
-      <label for="skills">Tus habilidades</label>
+      <label for="skills" data-i18n="form.skillsLabel">Tus habilidades</label>
       <div class="prompt">
         <span class="prompt__sign" aria-hidden="true">$</span>
         <input
@@ -27,6 +27,7 @@ const languages = Object.values(linguist as Record<string, unknown>)
           type="text"
           required
           maxlength="500"
+          data-i18n-placeholder="form.skillsPlaceholder"
           placeholder="sé python y quiero ayudar con docs"
           autocomplete="off"
           autocapitalize="none"
@@ -36,14 +37,14 @@ const languages = Object.values(linguist as Record<string, unknown>)
           aria-describedby="skills-hint"
         />
       </div>
-      <p id="skills-hint" class="hint">
+      <p id="skills-hint" class="hint" data-i18n="form.skillsHint">
         Escríbelo como quieras: lenguajes, herramientas o tareas.
       </p>
     </div>
 
     <div class="search__row">
       <div class="field">
-        <label for="language">Lenguaje (opcional)</label>
+        <label for="language" data-i18n="form.languageLabel">Lenguaje (opcional)</label>
         <div class="combobox">
           <input
             id="language"
@@ -53,6 +54,7 @@ const languages = Object.values(linguist as Record<string, unknown>)
             aria-autocomplete="list"
             aria-expanded="false"
             aria-controls="language-listbox"
+            data-i18n-placeholder="form.languagePlaceholder"
             placeholder="cualquiera"
             maxlength="40"
             autocomplete="off"
@@ -74,10 +76,12 @@ const languages = Object.values(linguist as Record<string, unknown>)
       </div>
 
       <button type="submit" class="run">
-        <span aria-hidden="true">./buscar</span>
-        <span class="visually-hidden">Buscar issues para mí</span>
+        <span aria-hidden="true" data-i18n="form.submit">./buscar</span>
+        <span class="visually-hidden" data-i18n="form.submitLabel">Buscar issues para mí</span>
       </button>
     </div>
-    <p id="language-hint" class="hint">{languages.length} lenguajes de GitHub.</p>
+    <p id="language-hint" class="hint" data-i18n="form.languageHint">
+      {languages.length} lenguajes de GitHub.
+    </p>
   </form>
 </search>

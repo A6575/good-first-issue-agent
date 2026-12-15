@@ -1,16 +1,16 @@
-"""Heurísticas deterministas sobre issues de GitHub.
+"""Deterministic heuristics on GitHub issues.
 
-Ver AGENTS.md regla 2: solo señales que la API de GitHub ofrece de verdad.
+See AGENTS.md rule 2: only signals the GitHub API really provides.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from app.db.models import utcnow
 
-if TYPE_CHECKING:  # evita el import circular github_client -> heuristics
+if TYPE_CHECKING:  # avoids the circular import github_client -> heuristics
     from app.services.github_client import IssueItem, RepoInfo
 
 MAX_BODY_CHARS = 1500
@@ -40,7 +40,7 @@ def is_low_complexity(item: IssueItem) -> bool:
 def _as_naive_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value
-    return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value.astimezone(UTC).replace(tzinfo=None)
 
 
 def repo_is_alive(repo: RepoInfo | None, now: datetime | None = None) -> bool:
@@ -53,7 +53,7 @@ def repo_is_alive(repo: RepoInfo | None, now: datetime | None = None) -> bool:
 def passes_heuristics(
     item: IssueItem, repo: RepoInfo | None, now: datetime | None = None
 ) -> bool:
-    """True si el issue es apto para un recién llegado. No usa "horas estimadas"."""
+    """True if the issue fits a newcomer. It does not use made-up "estimated hours"."""
     return (
         is_unassigned(item)
         and has_no_pull_request(item)

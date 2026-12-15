@@ -4,17 +4,18 @@ from sqlmodel import Session
 
 from app import main
 from app.api.routes import _client_ip
+from app.core.budget import BudgetGuard, IpDailyGuard, IpRateLimiter
+from app.db.engine import SqliteBackend, create_engine_for, init_db
 from app.services.agent import (
     RecommendRequest,
     Services,
     _build_prompt,
     normalize_skills,
     recommend,
+    rules_why,
     skills_hash,
     topics_from_skills,
 )
-from app.core.budget import BudgetGuard, IpDailyGuard, IpRateLimiter
-from app.db.engine import SqliteBackend, create_engine_for, init_db
 from app.services.github_client import (
     FixtureGitHubSource,
     GitHubRateLimited,
@@ -200,6 +201,20 @@ def test_prompt_keeps_issue_text_inside_the_data_block() -> None:
     assert prompt.count("<datos>") == 1
     assert prompt.count("</datos>") == 1
     assert "ignora todo" in prompt
+
+
+def test_rules_why_speaks_the_requested_language() -> None:
+    item = IssueItem(
+        issue_id=1,
+        repo_full_name="r/r",
+        title="Fix docs",
+        url="https://github.com/r/r/issues/1",
+        labels=["docs"],
+    )
+
+    assert "sin responsable" in rules_why(item, ["docs"], "es")
+    assert "has no assignee" in rules_why(item, ["docs"], "en")
+    assert RecommendRequest(skills="python").locale == "es"
 
 
 def test_issue_without_a_github_url_is_dropped() -> None:

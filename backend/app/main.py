@@ -1,7 +1,7 @@
-"""Aplicación FastAPI: ciclo de vida, CORS y montaje del router.
+"""FastAPI app: lifespan, CORS and router mounting.
 
-El frontend vive en `frontend/` (Astro + GitHub Pages); aquí solo hay JSON.
-Arranque: `uvicorn app.main:app`.
+The frontend lives in `frontend/` (Astro on GitHub Pages); this app only serves
+JSON. Start it with `uvicorn app.main:app`.
 """
 
 from __future__ import annotations

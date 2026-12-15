@@ -14,7 +14,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
+# Only the root lib/ is a packaging folder; frontend/src/lib/ is source code.
+/lib/
 lib64/
 parts/
 sdist/

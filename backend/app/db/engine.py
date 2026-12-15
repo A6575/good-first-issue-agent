@@ -1,7 +1,7 @@
-"""Conexión a la base de datos.
+"""Database connection.
 
-Patrón Strategy: `PostgresBackend` si hay `DATABASE_URL`, `SqliteBackend` si no.
-Ningún otro módulo debe saber qué motor hay detrás.
+Strategy pattern: `PostgresBackend` when `DATABASE_URL` is set, `SqliteBackend`
+otherwise. No other module needs to know which engine runs behind it.
 """
 
 from __future__ import annotations
@@ -15,8 +15,8 @@ from typing import Protocol
 from sqlalchemy.engine import Engine
 from sqlmodel import Session, SQLModel, create_engine
 
-from app.db import models  # noqa: F401  (registra las tablas en SQLModel.metadata)
 from app.core.config import get_settings
+from app.db import models  # noqa: F401  (registers the tables in SQLModel.metadata)
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +38,7 @@ class SqliteBackend:
 
     @property
     def url(self) -> str:
-        # sqlite:///C:/ruta/dev.db en Windows, sqlite:////home/x/dev.db en Linux.
+        # sqlite:///C:/path/dev.db on Windows, sqlite:////home/x/dev.db on Linux.
         return f"sqlite:///{self.path.as_posix()}"
 
     def engine_kwargs(self) -> dict:
@@ -58,10 +58,10 @@ class PostgresBackend:
         for prefix in ("postgresql://", "postgres://"):
             if url.startswith(prefix):
                 return "postgresql+psycopg://" + url[len(prefix) :]
-        raise ValueError("DATABASE_URL debe empezar por postgresql:// o postgres://")
+        raise ValueError("DATABASE_URL must start with postgresql:// or postgres://")
 
     def engine_kwargs(self) -> dict:
-        # Neon cierra conexiones inactivas: reciclar y probar antes de usar.
+        # Neon closes idle connections: recycle and test before use.
         return {"pool_pre_ping": True, "pool_size": 2, "max_overflow": 0, "pool_recycle": 300}
 
 
@@ -76,7 +76,7 @@ def choose_backend(
     path = Path(sqlite_path or settings.sqlite_fallback_path)
     if not path.is_absolute():
         path = BACKEND_DIR / path
-    log.warning("DATABASE_URL vacío: usando SQLite en %s (solo desarrollo)", path)
+    log.warning("DATABASE_URL is empty: using SQLite at %s (development only)", path)
     return SqliteBackend(path)
 
 
@@ -95,7 +95,7 @@ def get_engine() -> Engine:
 
 
 def reset_engine() -> None:
-    """Solo para tests: olvida el engine cacheado."""
+    """Tests only: forget the cached engine."""
     global _ENGINE
     if _ENGINE is not None:
         _ENGINE.dispose()
@@ -113,6 +113,6 @@ def session_scope(engine: Engine | None = None) -> Iterator[Session]:
 
 
 def get_session() -> Iterator[Session]:
-    """Dependencia de FastAPI."""
+    """FastAPI dependency."""
     with session_scope() as session:
         yield session

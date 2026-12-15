@@ -1,4 +1,4 @@
-"""Configuración del backend, leída de variables de entorno."""
+"""Backend configuration, read from environment variables."""
 
 from functools import lru_cache
 
@@ -21,10 +21,10 @@ class Settings(BaseSettings):
 
     @property
     def origins(self) -> list[str]:
-        """Orígenes CORS normalizados.
+        """Normalized CORS origins.
 
-        El navegador manda el origen en minúsculas y sin barra final; comparar
-        en crudo rompe el CORS por una mayúscula.
+        Browsers send the origin in lowercase and without a trailing slash, so
+        comparing the raw value breaks CORS on a single capital letter.
         """
         return [
             o.strip().rstrip("/").lower()

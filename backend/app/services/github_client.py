@@ -1,10 +1,10 @@
-"""Cliente de GitHub con PAT, ETag/304 y recorte de payload.
+"""GitHub client with PAT, ETag/304 and payload trimming.
 
-Dos implementaciones del mismo Protocol `GitHubSource`:
-* `HttpGitHubSource`  → red real, con `If-None-Match`.
-* `FixtureGitHubSource` → archivos JSON locales, sin red (tests y demos).
+Two implementations of the same `GitHubSource` Protocol:
+* `HttpGitHubSource`  → real network, with `If-None-Match`.
+* `FixtureGitHubSource` → local JSON files, no network (tests and demos).
 
-`ETagStore` también es un Protocol: memoria para tests, tabla `HttpETag` en producción.
+`ETagStore` is a Protocol too: memory for tests, the `HttpETag` table in production.
 """
 
 from __future__ import annotations
@@ -21,13 +21,13 @@ import httpx
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
-from app.services.heuristics import body_snippet
 from app.db.models import HttpETag
+from app.services.heuristics import body_snippet
 
 GITHUB_API = "https://api.github.com"
 FIXTURES_DIR = Path(__file__).resolve().parent.parent.parent / "tests" / "fixtures"
 
-# La Search API no devuelve el lenguaje del repo. Muchos repos lo ponen como label.
+# The Search API does not return the repo language. Many repos set it as a label.
 KNOWN_LANGUAGES = {
     "python",
     "javascript",
@@ -45,11 +45,11 @@ KNOWN_LANGUAGES = {
 
 
 class GitHubError(Exception):
-    """Error de GitHub que no se debe convertir en un 500."""
+    """GitHub error that must never become a 500."""
 
 
 class GitHubRateLimited(GitHubError):
-    """403 por límite de peticiones (search: 30/min)."""
+    """403 for the request limit (search: 30/min)."""
 
 
 class IssueItem(BaseModel):
@@ -100,9 +100,9 @@ class MemoryETagStore:
 
 
 class SqlETagStore:
-    """Persiste los ETag en la tabla `HttpETag`.
+    """Persist the ETags in the `HttpETag` table.
 
-    El driver es sincrónico, así que se ejecuta en un hilo aparte.
+    The driver is synchronous, so it runs in a separate thread.
     """
 
     def __init__(self, session_factory: Callable[[], Session]) -> None:
@@ -141,11 +141,11 @@ MAX_QUERY_TERMS = 5
 
 
 def build_query(language: str | None, keywords: list[str] | None) -> str:
-    """Arma la consulta de la Search API.
+    """Build the Search API query.
 
-    El lenguaje va como calificador `language:` (GitHub lo aplica al repo) y los
-    temas como OR entre comillas dentro de título y cuerpo. Sin `sort`, GitHub
-    ordena por relevancia, que es lo que queremos.
+    The language goes as a `language:` qualifier (GitHub applies it to the repo)
+    and topics go as a quoted OR inside title and body. Without `sort`, GitHub
+    orders by relevance, which is what we want.
     """
     parts = [
         'label:"good first issue"',
@@ -156,7 +156,7 @@ def build_query(language: str | None, keywords: list[str] | None) -> str:
     ]
     if language and language.strip():
         lang = language.strip()
-        # Algunos nombres de Linguist llevan espacios ("Visual Basic .NET").
+        # Some Linguist names have spaces ("Visual Basic .NET").
         parts.append(f'language:"{lang}"' if " " in lang else f"language:{lang}")
     terms = [term.strip() for term in (keywords or []) if term and term.strip()]
     if terms:
@@ -216,7 +216,7 @@ class HttpGitHubSource:
         *,
         use_etag: bool = True,
     ) -> tuple[dict | None, bool]:
-        """Devuelve (json, not_modified). Un 304 no cuenta contra la cuota."""
+        """Return (json, not_modified). A 304 does not count against the quota."""
         request = client.build_request("GET", path, params=params)
         etag_key = str(request.url)
         etag = await self._etags.get(etag_key) if use_etag else None
@@ -261,7 +261,7 @@ class HttpGitHubSource:
         async with self._client() as client:
             data, not_modified = await self._get_json(client, path)
             if not_modified:
-                # El 304 confirma que no cambió, pero igual necesitamos el payload.
+                # The 304 confirms nothing changed, but we still need the payload.
                 data, _ = await self._get_json(client, path, use_etag=False)
 
         if data is None:
@@ -279,7 +279,7 @@ class HttpGitHubSource:
         issue_id = raw.get("id")
         if issue_id is None:
             return None
-        # Sin un enlace https fiable no se recomienda nada: evita esquemas raros.
+        # Without a reliable https link we recommend nothing: no odd schemes.
         url = raw.get("html_url", "")
         if not isinstance(url, str) or not url.startswith("https://github.com/"):
             return None
@@ -302,7 +302,7 @@ class HttpGitHubSource:
 
 
 class FixtureGitHubSource:
-    """Lee `tests/fixtures/search_issues.json` y `repo.json`. Nunca usa la red."""
+    """Read `tests/fixtures/search_issues.json` and `repo.json`. It never uses the network."""
 
     def __init__(self, fixtures_dir: str | Path | None = None) -> None:
         self.dir = Path(fixtures_dir or FIXTURES_DIR)
@@ -346,7 +346,7 @@ class FixtureGitHubSource:
 def make_github_source(
     token: str | None = None, *, use_fixtures: bool = False, etag_store: ETagStore | None = None
 ) -> GitHubSource:
-    """Punto único de elección. El agente y el job nunca construyen clientes a mano."""
+    """Single place to choose. The agent and the job never build clients by hand."""
     if use_fixtures:
         return FixtureGitHubSource()
     from app.core.config import get_settings

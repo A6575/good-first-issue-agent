@@ -1,6 +1,6 @@
-"""Interfaz común de LLM: Gemini (primario) y OpenRouter (`:free`, respaldo).
+"""Shared LLM interface: Gemini (primary) and OpenRouter (`:free`, fallback).
 
-Sin Groq. Ningún módulo fuera de este archivo habla con un proveedor concreto.
+No Groq. No module outside this file talks to a concrete provider.
 """
 
 from __future__ import annotations
@@ -18,15 +18,15 @@ MAX_OUTPUT_TOKENS = 512
 
 
 class LLMError(Exception):
-    """Fallo genérico del proveedor."""
+    """Generic provider failure."""
 
 
 class LLMRateLimited(LLMError):
-    """429 o cuota agotada: hay que degradar a reglas."""
+    """429 or exhausted quota: degrade to rules."""
 
 
 class LLMUnavailable(LLMError):
-    """Sin clave, sin red o error no recuperable."""
+    """No key, no network or a non-recoverable error."""
 
 
 class LLMClient(Protocol):
@@ -36,7 +36,7 @@ class LLMClient(Protocol):
 
 
 class NullClient:
-    """Cliente nulo: siempre degrada a reglas. Úsalo en tests y sin clave."""
+    """Null client: it always degrades to rules. Use it in tests and without a key."""
 
     name = "null"
 
@@ -78,7 +78,7 @@ class GeminiClient:
             response = await self._genai().aio.models.generate_content(
                 model=self._model, contents=prompt, config=config
             )
-        except Exception as exc:  # el SDK cambia de excepciones entre versiones
+        except Exception as exc:  # the SDK changes exceptions between versions
             message = str(exc)
             if is_rate_limit(message):
                 raise LLMRateLimited(message) from exc
@@ -110,7 +110,9 @@ class OpenRouterClient:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
         try:
-            async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as client:
+            async with httpx.AsyncClient(
+                timeout=self._timeout, transport=self._transport
+            ) as client:
                 response = await client.post(
                     OPENROUTER_URL,
                     headers={
@@ -138,7 +140,7 @@ class OpenRouterClient:
 
 
 class FallbackClient:
-    """Prueba el primario y, si falla, el de respaldo."""
+    """Try the primary and, if it fails, the fallback."""
 
     def __init__(self, primary: LLMClient, secondary: LLMClient) -> None:
         self._primary = primary

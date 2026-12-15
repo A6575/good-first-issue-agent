@@ -112,6 +112,26 @@ body {
   font-size: 0.85rem;
 }
 
+/* --- language switch --- */
+.lang {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  margin-inline-start: auto;
+  padding: 0 0.5rem;
+  background-color: transparent;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.lang:hover {
+  color: var(--accent);
+  border-color: var(--accent-dim);
+}
+
 /* --- avatar --- */
 .agent__sprite {
   --sprite-size: 96px;

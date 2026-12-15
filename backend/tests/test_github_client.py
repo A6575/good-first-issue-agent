@@ -5,12 +5,12 @@ import httpx
 import pytest
 
 from app.services.github_client import (
-    build_query,
     FixtureGitHubSource,
     GitHubError,
     GitHubRateLimited,
     HttpGitHubSource,
     MemoryETagStore,
+    build_query,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"

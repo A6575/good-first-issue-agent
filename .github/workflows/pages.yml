@@ -1,16 +1,18 @@
 name: pages
 
-# Construye el frontend de Astro y lo publica en GitHub Pages.
-# También se puede llamar desde `refresh-nightly.yml` con un snapshot recién hecho.
+# Builds the Astro frontend and publishes it to GitHub Pages.
+# `refresh-nightly.yml` can also call it with a fresh snapshot.
 
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
   workflow_call:
     inputs:
       snapshot_artifact:
-        description: "Nombre del artifact que contiene snapshot.json (vacío = ninguno)"
+        description: "Name of the artifact that holds snapshot.json (empty = none)"
         type: string
         default: ""
 
@@ -29,14 +31,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Descargar snapshot del job nocturno
+      - name: Download the snapshot from the nightly job
         if: inputs.snapshot_artifact != ''
         uses: actions/download-artifact@v4
         with:
           name: ${{ inputs.snapshot_artifact }}
           path: frontend/public
 
+      # The pnpm version lives in frontend/package.json ("packageManager").
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
 
       - uses: actions/setup-node@v4
         with:
@@ -44,11 +49,11 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
 
-      - name: Instalar dependencias
+      - name: Install dependencies
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
-      - name: Construir el sitio
+      - name: Build the site
         working-directory: frontend
         run: pnpm run build
         env:
@@ -60,6 +65,8 @@ jobs:
 
   deploy:
     needs: build
+    # Pull requests only build: they never publish the site.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.services.github_client import IssueItem, RepoInfo
 from app.services.heuristics import (
@@ -10,7 +10,7 @@ from app.services.heuristics import (
     repo_is_alive,
 )
 
-NOW = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
 
 
 def make_issue(**overrides) -> IssueItem:

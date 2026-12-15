@@ -1,6 +1,6 @@
-"""Tope diario de LLM en Neon + límite por IP en memoria.
+"""Daily LLM cap in Neon + in-memory per-IP limit.
 
-Ver AGENTS.md regla 7: se comprueba antes de cualquier llamada al LLM.
+See AGENTS.md rule 7: it is checked before any LLM call.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
@@ -24,11 +24,11 @@ log = logging.getLogger(__name__)
 
 
 class DailyBudgetExceeded(Exception):
-    """Se alcanzó el tope diario de llamadas al LLM."""
+    """The daily LLM call cap was reached."""
 
 
 def today_key(now: datetime | None = None) -> str:
-    return (now or utcnow()).astimezone(timezone.utc).strftime("%Y-%m-%d")
+    return (now or utcnow()).astimezone(UTC).strftime("%Y-%m-%d")
 
 
 class BudgetGuard:
@@ -58,7 +58,7 @@ class BudgetGuard:
         return max(0, self.limit - self.used())
 
     def consume(self, calls: int = 1) -> int:
-        """Descuenta `calls` del día. Lanza `DailyBudgetExceeded` si no cabe."""
+        """Take `calls` from today. Raise `DailyBudgetExceeded` if they do not fit."""
         with self._session_factory() as session:
             day = today_key(self._clock())
             row = session.get(self._table, day)
@@ -73,7 +73,7 @@ class BudgetGuard:
 
 
 class IpRateLimiter:
-    """Ventana deslizante en memoria: suficiente con 1 worker en Render."""
+    """In-memory sliding window: enough with 1 worker on Render."""
 
     def __init__(
         self,
@@ -112,12 +112,12 @@ class IpRateLimiter:
             return max(1, int(self._window - (now - hits[0])) + 1)
 
 
-# --- tope diario por IP ------------------------------------------------------
+# --- daily cap per IP --------------------------------------------------------
 _SALT: str | None = None
 
 
 def _salt() -> str:
-    """Sal fija desde el entorno. Sin sal fija, el cupo se reinicia al reiniciar."""
+    """Fixed salt from the environment. Without it the quota resets on restart."""
     global _SALT
     if _SALT is None:
         configured = get_settings().ip_hash_salt.strip()
@@ -125,34 +125,34 @@ def _salt() -> str:
             _SALT = configured
         else:
             log.warning(
-                "IP_HASH_SALT vacío: se usa un sal aleatorio por proceso "
-                "(el cupo diario por IP se reinicia al reiniciar)"
+                "IP_HASH_SALT is empty: using one random salt per process "
+                "(the daily per-IP quota resets on restart)"
             )
             _SALT = secrets.token_hex(16)
     return _SALT
 
 
 def reset_salt() -> None:
-    """Solo para tests: olvida el sal cacheado."""
+    """Tests only: forget the cached salt."""
     global _SALT
     _SALT = None
 
 
 def hash_ip(ip: str, salt: str | None = None) -> str:
-    """SHA-256 con sal: en la base de datos no queda ninguna IP en claro."""
+    """Salted SHA-256: no IP is stored in clear text in the database."""
     value = salt if salt is not None else _salt()
-    return hashlib.sha256(f"{value}:{ip}".encode("utf-8")).hexdigest()
+    return hashlib.sha256(f"{value}:{ip}".encode()).hexdigest()
 
 
 def seconds_until_utc_midnight(now: datetime | None = None) -> int:
-    """Segundos hasta el próximo 00:00 UTC. Es el `Retry-After` del tope diario."""
-    current = (now or utcnow()).astimezone(timezone.utc)
+    """Seconds until the next 00:00 UTC. This is the `Retry-After` of the daily cap."""
+    current = (now or utcnow()).astimezone(UTC)
     tomorrow = (current + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     return max(1, int((tomorrow - current).total_seconds()))
 
 
 class IpDailyExceeded(Exception):
-    """La IP agotó sus búsquedas del día."""
+    """The IP used all its searches for the day."""
 
     def __init__(self, retry_after: int) -> None:
         super().__init__(f"tope diario por IP alcanzado; vuelve en {retry_after} s")
@@ -160,10 +160,10 @@ class IpDailyExceeded(Exception):
 
 
 class IpDailyGuard:
-    """Tope diario por IP en la tabla `IpDailyUsage`.
+    """Daily cap per IP in the `IpDailyUsage` table.
 
-    Se reserva una búsqueda antes de llamar a GitHub y se devuelve con `refund`
-    si la búsqueda falla. Así un error del proveedor no gasta el cupo.
+    One search is reserved before calling GitHub and given back with `refund`
+    when the search fails. So a provider error does not spend the quota.
     """
 
     def __init__(
@@ -206,15 +206,15 @@ class IpDailyGuard:
             return max(0, self.limit - row.requests_count)
 
     def consume(self, ip_hash: str) -> int:
-        """Suma una búsqueda y devuelve el cupo restante. Lanza `IpDailyExceeded`."""
+        """Add one search and return the remaining quota. Raise `IpDailyExceeded`."""
         try:
             return self._consume_once(ip_hash)
         except IntegrityError:
-            # Dos peticiones a la vez insertaron la misma fila: reintenta una vez.
+            # Two requests inserted the same row at once: retry one time.
             return self._consume_once(ip_hash)
 
     def refund(self, ip_hash: str) -> None:
-        """Devuelve la reserva cuando la búsqueda no llegó a completarse."""
+        """Give the reservation back when the search did not complete."""
         with self._session_factory() as session:
             row = session.get(IpDailyUsage, (ip_hash, today_key(self._clock())))
             if row is None or row.requests_count <= 0:

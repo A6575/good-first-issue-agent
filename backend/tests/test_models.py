@@ -34,7 +34,9 @@ def test_tables_roundtrip_on_sqlite(tmp_path: Path) -> None:
                 language="python",
             )
         )
-        session.add(ExplanationCache(cache_key="abc", issue_id=1, skills_hash="h", explanation="ok"))
+        session.add(
+            ExplanationCache(cache_key="abc", issue_id=1, skills_hash="h", explanation="ok")
+        )
         session.add(DailyBudget(date_utc="2026-12-13", llm_calls=3))
         session.add(HttpETag(url="https://api.github.com/search/issues", etag='"etag"'))
         session.commit()

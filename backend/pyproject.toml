@@ -3,3 +3,16 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+# E/F: pyflakes and pycodestyle; I: import order; UP: modern syntax; B: bugbear.
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]  # FastAPI Depends()/Query() in defaults is fine
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]

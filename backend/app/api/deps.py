@@ -1,6 +1,6 @@
-"""Construcción e inyección de dependencias del endpoint.
+"""Build and inject the endpoint dependencies.
 
-Un único punto crea los servicios reales; los tests inyectan los suyos con
+One place builds the real services; tests inject their own with
 `configure_services`.
 """
 
@@ -39,7 +39,7 @@ _SERVICES: Services | None = None
 
 
 def configure_services(services: Services | None) -> None:
-    """Solo para tests: inyecta dependencias propias (o vuelve a las reales)."""
+    """Tests only: inject custom dependencies (or go back to the real ones)."""
     global _SERVICES
     _SERVICES = services
 

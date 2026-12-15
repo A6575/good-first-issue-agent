@@ -1,31 +1,31 @@
-"""Tablas SQLModel. Ver SPEC.md §4."""
+"""SQLModel tables. See SPEC.md section 4."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import BigInteger, Column
 from sqlmodel import Field, SQLModel
 
 
 def utcnow() -> datetime:
-    """UTC con zona horaria: SQLModel 0.0.50 exige datetime aware."""
-    return datetime.now(timezone.utc)
+    """Timezone-aware UTC: SQLModel 0.0.50 requires aware datetimes."""
+    return datetime.now(UTC)
 
 
 class IssueCache(SQLModel, table=True):
-    # Una fila por (consulta, issue): el mismo issue puede salir en varias búsquedas
-    # y cada consulta guarda su propio conjunto.
+    # One row per (query, issue): the same issue can appear in many searches
+    # and every query keeps its own set.
     cache_key: str = Field(primary_key=True)  # f"{query_key}:{issue_id}"
-    # Los IDs de GitHub superan el rango de INTEGER (32 bits): hace falta BIGINT.
+    # GitHub IDs are larger than a 32-bit INTEGER: use BIGINT.
     issue_id: int = Field(sa_column=Column(BigInteger, index=True, nullable=False))
-    # Firma de la búsqueda que trajo el issue: permite reutilizar resultados por consulta.
+    # Signature of the search that found the issue: lets us reuse results per query.
     query_key: str = Field(default="", index=True)
     repo_full_name: str = Field(index=True)
     title: str
     url: str
     language: str = Field(index=True, default="")
-    labels: str = Field(default="[]")  # lista JSON
+    labels: str = Field(default="[]")  # JSON list
     comments_count: int = 0
-    body_snippet: str = ""  # recortado a 1500 caracteres
+    body_snippet: str = ""  # cut to 1500 characters
     etag: str | None = None
     updated_at: datetime = Field(default_factory=utcnow)
     fetched_at: datetime = Field(default_factory=utcnow)
@@ -45,14 +45,14 @@ class DailyBudget(SQLModel, table=True):
 
 
 class JobBudget(SQLModel, table=True):
-    """Tope diario de LLM del job nocturno. Separado del de los visitantes."""
+    """Daily LLM cap for the nightly job. Separate from the live visitors' cap."""
 
     date_utc: str = Field(primary_key=True)  # "YYYY-MM-DD"
     llm_calls: int = 0
 
 
 class IpDailyUsage(SQLModel, table=True):
-    """Búsquedas por IP y día. La IP nunca se guarda en claro, solo su hash."""
+    """Searches per IP and day. The IP is never stored in clear text, only its hash."""
 
     ip_hash: str = Field(primary_key=True)
     date_utc: str = Field(primary_key=True)  # "YYYY-MM-DD"
@@ -60,7 +60,7 @@ class IpDailyUsage(SQLModel, table=True):
 
 
 class HttpETag(SQLModel, table=True):
-    """ETag por URL de GitHub: permite respuestas 304 sin consumir cuota."""
+    """ETag per GitHub URL: allows 304 responses without spending quota."""
 
     url: str = Field(primary_key=True)
     etag: str
