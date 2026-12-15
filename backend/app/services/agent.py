@@ -12,6 +12,7 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -36,6 +37,8 @@ MAX_TOOL_CALLS = 2
 MAX_CANDIDATES = 5
 MAX_REPOS_TO_CHECK = 5
 MAX_WHY_CHARS = 600
+MAX_OUTPUT_TOKENS = 2048
+EXPLAIN_BATCH_SIZE = 4
 
 # Words that add nothing to a GitHub search.
 STOPWORDS = {
@@ -175,6 +178,9 @@ class RecommendResponse(BaseModel):
     stale: bool = False
     budget_left: int | None = None
     ip_budget_left: int | None = None
+    # Why some reasons come from the rules: budget, no_llm, rate_limit,
+    # parse_error, llm_error. None when the agent wrote every reason.
+    fallback_reason: str | None = None
 
 
 class Services(BaseModel):
@@ -321,7 +327,7 @@ def build_agent(source: GitHubSource, *, api_key: str, model_id: str = GEMINI_MO
     model = GeminiModel(
         client_args={"api_key": api_key},
         model_id=model_id,
-        params={"temperature": 0.0, "max_output_tokens": 1024},
+        params={"temperature": 0.0, "max_output_tokens": MAX_OUTPUT_TOKENS},
     )
     return Agent(
         model=model,
@@ -377,16 +383,32 @@ def _build_prompt(items: list[IssueItem], skills: list[str], locale: str = "es")
 
 
 def _parse_reply(text: str) -> dict[int, dict[str, str]]:
-    """Return `{issue_id: {"why": ..., "why_en": ...}}` with the keys present."""
-    match = re.search(r"\[.*\]", text, re.S)
-    if not match:
-        return {}
-    try:
-        data = json.loads(match.group(0))
-    except json.JSONDecodeError:
-        return {}
+    """Return `{issue_id: {"why": ..., "why_en": ...}}` with the keys present.
+
+    It accepts markdown code fences, trailing commas and a cut array: any
+    complete object is kept so one bad entry does not drop the whole reply.
+    """
+    cleaned = text.strip()
+    fenced = re.search(r"```(?:json)?\s*(.*?)```", cleaned, re.S)
+    if fenced:
+        cleaned = fenced.group(1).strip()
+    data: Any = None
+    match = re.search(r"\[.*\]", cleaned, re.S)
+    if match:
+        raw = re.sub(r",\s*([}\]])", r"\1", match.group(0))
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            data = None
+    if not isinstance(data, list):
+        data = []
+        for obj in re.findall(r"\{[^{}]*\}", cleaned, re.S):
+            try:
+                data.append(json.loads(obj))
+            except json.JSONDecodeError:
+                continue
     result: dict[int, dict[str, str]] = {}
-    for entry in data if isinstance(data, list) else []:
+    for entry in data:
         try:
             issue_id = int(entry["issue_id"])
         except (KeyError, TypeError, ValueError):
@@ -423,25 +445,67 @@ async def _call_agent(prompt: str) -> str:
 
 
 async def explain_with_agent(
-    items: list[IssueItem], skills: list[str], llm: LLMClient, locale: Locale = "es"
-) -> dict[int, str]:
-    """Ask Strands for the explanations. Raise `LLMError` so the caller degrades."""
+    items: list[IssueItem],
+    skills: list[str],
+    llm: LLMClient,
+    locale: Locale = "es",
+    *,
+    consume: Callable[[], None] | None = None,
+) -> tuple[dict[int, str], str | None]:
+    """Ask Strands for the explanations. Raise `LLMError` so the caller degrades.
+
+    The budget is charged for the real model call, even when the reply cannot
+    be parsed. The second value is a reason code when some reason falls back
+    to the rules.
+    """
     if llm.name == "null":
         raise LLMError("no LLM provider")
+    if consume is not None:
+        await asyncio.to_thread(consume)
     reply = await _call_agent(_build_prompt(items, skills, locale))
     whys = _parse_reply(reply)
-    if not whys:
-        log.warning("LLM reply has no valid JSON: %s", reply[:300])
-    return _pick_locale(whys, locale)
+    picked = _pick_locale(whys, locale)
+    reason: str | None = None
+    if len(picked) < len(items):
+        log.warning("LLM reply missed issues or has no valid JSON: %s", reply[:300])
+        reason = "parse_error"
+    return picked, reason
 
 
 async def explain_bilingual(
-    items: list[IssueItem], skills: list[str], llm: LLMClient
+    items: list[IssueItem],
+    skills: list[str],
+    llm: LLMClient,
+    *,
+    consume: Callable[[], None] | None = None,
 ) -> dict[int, dict[str, str]]:
-    """One call that returns Spanish and English explanations (nightly job)."""
+    """Small batches with Spanish and English reasons (nightly job).
+
+    Each batch is one real model call and is charged to the budget. Batching
+    keeps the reply under the output token cap, so it does not get truncated.
+    """
     if llm.name == "null":
         raise LLMError("no LLM provider")
-    return _parse_reply(await _call_agent(_build_prompt(items, skills, "both")))
+    collected: dict[int, dict[str, str]] = {}
+    for start in range(0, len(items), EXPLAIN_BATCH_SIZE):
+        batch = items[start : start + EXPLAIN_BATCH_SIZE]
+        try:
+            if consume is not None:
+                await asyncio.to_thread(consume)
+            reply = await _call_agent(_build_prompt(batch, skills, "both"))
+        except (LLMError, DailyBudgetExceeded) as exc:
+            if not collected:
+                raise
+            log.warning("bilingual batch stopped after partial results: %s", exc)
+            break
+        parsed = _parse_reply(reply)
+        if not parsed:
+            log.warning("LLM reply has no valid JSON: %s", reply[:300])
+        batch_ids = {item.issue_id for item in batch}
+        for issue_id, values in parsed.items():
+            if issue_id in batch_ids:
+                collected[issue_id] = values
+    return collected
 
 
 def make_source_for_agent() -> GitHubSource:
@@ -506,19 +570,38 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
         _cached_explanations, services.session_factory, items, shash, locale
     )
     missing = [item for item in items if item.issue_id not in whys]
+    cached_ids = set(whys)
 
     used_rules = False
+    fallback_reason: str | None = None
     if missing:
         fresh: dict[int, str] = {}
         try:
+            if services.llm.name == "null":
+                raise LLMError("no LLM provider")
             remaining = await asyncio.to_thread(services.budget.remaining)
             if remaining <= 0:
                 raise DailyBudgetExceeded("no budget left")
-            fresh = await explain_with_agent(missing, skills, services.llm, locale)
-            for _ in fresh:
-                await asyncio.to_thread(services.budget.consume)
-        except (LLMError, DailyBudgetExceeded) as exc:
+            fresh, parse_reason = await explain_with_agent(
+                missing,
+                skills,
+                services.llm,
+                locale,
+                consume=services.budget.consume,
+            )
+            fallback_reason = parse_reason
+        except DailyBudgetExceeded as exc:
             log.warning("LLM fallback to rules: %s", exc)
+            fallback_reason = "budget"
+            fresh = {}
+        except LLMRateLimited as exc:
+            log.warning("LLM fallback to rules: %s", exc)
+            fallback_reason = "rate_limit"
+            fresh = {}
+        except LLMError as exc:
+            log.warning("LLM fallback to rules: %s", exc)
+            no_llm = services.llm.name == "null" or "no llm" in str(exc).lower()
+            fallback_reason = "no_llm" if no_llm else "llm_error"
             fresh = {}
         whys.update(fresh)
         await asyncio.to_thread(
@@ -528,7 +611,7 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
     recommendations: list[Recommendation] = []
     for item in items:
         why = whys.get(item.issue_id)
-        from_cache = bool(why)
+        from_cache = item.issue_id in cached_ids
         if not why:
             why = rules_why(item, skills, locale)
             used_rules = True
@@ -553,4 +636,5 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
         source=source,
         stale=used_rules or not recommendations,
         budget_left=budget_left,
+        fallback_reason=fallback_reason,
     )

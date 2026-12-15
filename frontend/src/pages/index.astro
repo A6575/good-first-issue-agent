@@ -97,7 +97,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     </template>
 
     <script>
-      import { ApiError, checkHealth, fetchSnapshot, recommend } from "../lib/api";
+      import { ApiError, fetchHealth, fetchSnapshot, recommend } from "../lib/api";
       import {
         applyLocale,
         detectLocale,
@@ -131,9 +131,31 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
       type StatusState = "idle" | "busy" | "done" | "error";
       type StatusVars = Record<string, string | number>;
+      type StatusExtra = { key: MessageKey; vars: StatusVars };
 
-      let lastStatus: { key: MessageKey; vars: StatusVars; extra?: MessageKey; extraVars: StatusVars } =
-        { key: "status.checking", vars: {}, extraVars: {} };
+      let lastStatus: { key: MessageKey; vars: StatusVars; extras: StatusExtra[] } = {
+        key: "status.checking",
+        vars: {},
+        extras: [],
+      };
+
+      /** Reason code from the API → sentence that explains the rules fallback. */
+      function fallbackKey(reason: string | null | undefined): MessageKey | null {
+        switch (reason) {
+          case "budget":
+            return "status.fallbackBudget";
+          case "no_llm":
+            return "status.fallbackNoLlm";
+          case "rate_limit":
+            return "status.fallbackRateLimit";
+          case "parse_error":
+            return "status.fallbackParse";
+          case "llm_error":
+            return "status.fallbackError";
+          default:
+            return reason ? "status.fallbackGeneric" : null;
+        }
+      }
 
       /** Format the snapshot date in the current language ("14 dic" / "Dec 14"). */
       function formatWhen(value: string): string {
@@ -161,7 +183,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
                 : "idle";
         statusText.textContent =
           msg(lastStatus.key, vars) +
-          (lastStatus.extra ? msg(lastStatus.extra, lastStatus.extraVars) : "");
+          lastStatus.extras.map((extra) => msg(extra.key, extra.vars)).join("");
         statusEl.dataset.state = state;
         statusCaret.hidden = state !== "busy";
         agentSprite.dataset.state =
@@ -169,23 +191,23 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       }
 
       function setStatus(key: MessageKey, state: StatusState = "idle", vars: StatusVars = {}) {
-        lastStatus = { key, vars, extraVars: {} };
+        lastStatus = { key, vars, extras: [] };
         statusEl.dataset.state = state;
         renderStatus();
       }
 
-      /** Add the remaining-quota sentence after the base status. */
+      /** Add the remaining-quota sentence and the rules-fallback reason. */
       function setStatusWithQuota(
         key: MessageKey,
         state: StatusState,
         left: number | null,
+        fallbackReason: string | null = null,
       ) {
-        lastStatus = {
-          key,
-          vars: {},
-          extra: left == null ? undefined : "status.quota",
-          extraVars: left == null ? {} : { n: left },
-        };
+        const extras: StatusExtra[] = [];
+        if (left != null) extras.push({ key: "status.quota", vars: { n: left } });
+        const reasonKey = fallbackKey(fallbackReason);
+        if (reasonKey) extras.push({ key: reasonKey, vars: {} });
+        lastStatus = { key, vars: {}, extras };
         statusEl.dataset.state = state;
         renderStatus();
       }
@@ -348,6 +370,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             data.stale ? "status.doneRules" : "status.done",
             "done",
             data.ip_budget_left,
+            data.fallback_reason ?? null,
           );
         } catch (error) {
           if (error instanceof ApiError && error.status === 429) {
@@ -485,16 +508,26 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         snapshotShown = true;
         const day = snapshot?.generated_at ? new Date(snapshot.generated_at) : null;
         const iso = day && !Number.isNaN(day.getTime()) ? day.toISOString() : "";
-        setStatus("status.snapshot", "idle", { n: items.length, when: iso });
+        const reasonKey = fallbackKey(snapshot?.fallback_reason);
+        lastStatus = {
+          key: "status.snapshot",
+          vars: { n: items.length, when: iso },
+          extras: reasonKey ? [{ key: reasonKey, vars: {} }] : [],
+        };
+        statusEl.dataset.state = "idle";
+        renderStatus();
       }
 
       void (async () => {
-        const [, alive] = await Promise.all([
+        const [, health] = await Promise.all([
           showSnapshot(),
-          checkHealth(AbortSignal.timeout(5_000)),
+          fetchHealth(AbortSignal.timeout(5_000)),
         ]);
         if (snapshotShown || userSearched) return;
-        setStatus(alive ? "status.live" : "status.dormant");
+        if (!health) setStatus("status.dormant");
+        else if (health.ai_enabled === false) setStatus("status.liveNoAi");
+        else if (health.budget_left === 0) setStatus("status.liveNoBudget");
+        else setStatus("status.live");
       })();
     </script>
   </body>

@@ -42,7 +42,7 @@ jobs:
         with:
           name: snapshot
           path: frontend/public/snapshot.json
-          retention-days: 1
+          retention-days: 30
 
   deploy:
     needs: refresh

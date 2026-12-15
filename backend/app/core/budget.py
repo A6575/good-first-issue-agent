@@ -57,11 +57,14 @@ class BudgetGuard:
     def remaining(self) -> int:
         return max(0, self.limit - self.used())
 
-    def consume(self, calls: int = 1) -> int:
-        """Take `calls` from today. Raise `DailyBudgetExceeded` if they do not fit."""
+    def _consume_once(self, calls: int) -> int:
         with self._session_factory() as session:
             day = today_key(self._clock())
-            row = session.get(self._table, day)
+            row = session.exec(
+                select(self._table)
+                .where(self._table.date_utc == day)
+                .with_for_update()
+            ).one_or_none()
             if row is None:
                 row = self._table(date_utc=day, llm_calls=0)
             if row.llm_calls + calls > self.limit:
@@ -70,6 +73,17 @@ class BudgetGuard:
             session.add(row)
             session.commit()
             return max(0, self.limit - row.llm_calls)
+
+    def consume(self, calls: int = 1) -> int:
+        """Take `calls` from today. Raise `DailyBudgetExceeded` if they do not fit.
+
+        It locks the day row so two requests cannot spend the same last unit.
+        """
+        try:
+            return self._consume_once(calls)
+        except IntegrityError:
+            # Two requests inserted the same day row at once: retry one time.
+            return self._consume_once(calls)
 
 
 class IpRateLimiter:

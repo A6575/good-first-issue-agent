@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -37,6 +38,19 @@ jobs:
         with:
           name: ${{ inputs.snapshot_artifact }}
           path: frontend/public
+
+      # A push to main must not remove the snapshot published by the nightly job.
+      - name: Download the latest nightly snapshot
+        if: inputs.snapshot_artifact == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --workflow=refresh-nightly.yml --status=success --limit=1 --json databaseId --jq '.[0].databaseId // empty' || true)
+          if [ -n "$run_id" ]; then
+            gh run download "$run_id" --name snapshot --dir frontend/public || echo "snapshot artifact not available"
+          else
+            echo "no successful refresh snapshot run yet"
+          fi
 
       # The pnpm version lives in frontend/package.json ("packageManager").
       - uses: pnpm/action-setup@v4

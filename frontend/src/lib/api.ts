@@ -21,12 +21,32 @@ export type Recommendation = {
   from_cache: boolean;
 };
 
+export type FallbackReason =
+  | "budget"
+  | "no_llm"
+  | "rate_limit"
+  | "parse_error"
+  | "llm_error";
+
 export type RecommendResponse = {
   recommendations: Recommendation[];
   source: string;
   stale: boolean;
   budget_left: number | null;
   ip_budget_left: number | null;
+  fallback_reason?: FallbackReason | string | null;
+};
+
+export type Health = {
+  status: string;
+  budget_left: number | null;
+  budget_limit?: number | null;
+  budget_reset_at?: string | null;
+  ai_enabled?: boolean;
+  ip_budget_left: number | null;
+  ip_budget_limit?: number | null;
+  gemini_key_set?: boolean;
+  ip_salt_set?: boolean;
 };
 
 export type Snapshot = RecommendResponse & { generated_at?: string };
@@ -79,13 +99,18 @@ export async function fetchSnapshot(signal?: AbortSignal): Promise<Snapshot | nu
   }
 }
 
-export async function checkHealth(signal?: AbortSignal): Promise<boolean> {
+export async function fetchHealth(signal?: AbortSignal): Promise<Health | null> {
   try {
     const response = await fetch(`${API_URL}/api/health`, { signal });
-    return response.ok;
+    if (!response.ok) return null;
+    return (await response.json()) as Health;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function checkHealth(signal?: AbortSignal): Promise<boolean> {
+  return (await fetchHealth(signal)) !== null;
 }
 
 export async function recommend(
