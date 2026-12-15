@@ -17,12 +17,16 @@ DAILY_LIMIT_DETAIL = "límite diario de búsquedas alcanzado"
 
 
 def _client_ip(request: Request) -> str:
-    """IP del visitante.
+    """IP del visitante para el cupo diario.
 
-    Uvicorn ya la resuelve desde `X-Forwarded-For`, pero solo si arranca con
-    `--forwarded-allow-ips`. Sin eso, en Render todas las peticiones llegan con
-    la IP del proxy y comparten un mismo cupo.
+    Se usa la última entrada de `X-Forwarded-For`: es la que añade el proxy de
+    Render. Las de la izquierda las puede inventar el cliente, así que no valen
+    para limitar. Sin la cabecera se usa la IP de la conexión.
     """
+    forwarded = request.headers.get("x-forwarded-for", "")
+    hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
+    if hops:
+        return hops[-1]
     return request.client.host if request.client else "unknown"
 
 

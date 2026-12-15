@@ -21,7 +21,16 @@ class Settings(BaseSettings):
 
     @property
     def origins(self) -> list[str]:
-        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+        """Orígenes CORS normalizados.
+
+        El navegador manda el origen en minúsculas y sin barra final; comparar
+        en crudo rompe el CORS por una mayúscula.
+        """
+        return [
+            o.strip().rstrip("/").lower()
+            for o in self.allowed_origins.split(",")
+            if o.strip()
+        ]
 
 
 @lru_cache

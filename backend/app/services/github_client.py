@@ -279,13 +279,17 @@ class HttpGitHubSource:
         issue_id = raw.get("id")
         if issue_id is None:
             return None
+        # Sin un enlace https fiable no se recomienda nada: evita esquemas raros.
+        url = raw.get("html_url", "")
+        if not isinstance(url, str) or not url.startswith("https://github.com/"):
+            return None
         labels = [label.get("name", "") for label in raw.get("labels", [])]
         language = next((lab for lab in labels if lab.lower() in KNOWN_LANGUAGES), "")
         return IssueItem(
             issue_id=int(issue_id),
             repo_full_name=_repo_from_api_url(raw.get("repository_url", "")),
             title=raw.get("title", ""),
-            url=raw.get("html_url", ""),
+            url=url,
             labels=labels,
             language=language,
             comments_count=int(raw.get("comments") or 0),
