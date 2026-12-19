@@ -1,10 +1,49 @@
 # good-first-issue-agent
 
+[![CI](https://github.com/A6575/good-first-issue-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/A6575/good-first-issue-agent/actions/workflows/ci.yml)
+[![Secret Scan](https://github.com/A6575/good-first-issue-agent/actions/workflows/secrets.yml/badge.svg)](https://github.com/A6575/good-first-issue-agent/actions/workflows/secrets.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-7ee787.svg)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/demo-GitHub%20Pages-blue)](https://a6575.github.io/good-first-issue-agent/)
+
 An agent that finds real GitHub **good first issues** for people who want to
 start contributing, with a **$0/month** budget and no credit card.
 
 - **Site:** <https://a6575.github.io/good-first-issue-agent/> (Astro, GitHub Pages, Spanish and English)
 - **API:** <https://good-first-issue-agent.vercel.app/api/health> (FastAPI on Vercel Hobby)
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U["Visitor Browser"] --> P["Astro Static Site (GitHub Pages)"]
+    P --> S["snapshot.json (Nightly Build)"]
+    P -->|"POST /api/recommend"| A["FastAPI Serverless (Vercel Hobby)"]
+
+    A --> B["Budget & Rate Guards"]
+    A --> C["Neon Postgres (IssueCache, RepoCache, ExplanationCache, ETags)"]
+    A --> G["GitHub REST API (PAT + ETag/304)"]
+    A --> L["Strands Agent (Gemini Flash-Lite)"]
+    L -.->|"Fallback on error"| O["OpenRouter (:free)"]
+    L -.->|"Fallback on quota/parse"| R["Deterministic Rules"]
+
+    J["GitHub Actions (04:00 UTC)"] --> C
+    J --> S
+
+    M["MCP Server (stdio)"] --> C
+```
+
+## Engineering decisions & trade-offs
+
+- **Zero-cost architecture ($0/month):** Static Astro frontend on GitHub Pages, single FastAPI serverless function on Vercel Hobby, Neon Postgres free tier, Gemini Flash-Lite free tier, and optional OpenRouter `:free` fallback.
+- **No blank screen on cold start:** A nightly GitHub Actions job publishes `snapshot.json` (balanced round-robin across 6 languages). The UI renders it immediately while checking `/api/health`.
+- **Real GitHub signals only:** Filters rely strictly on API facts (`assignee is None`, no pull request attached, `comments_count <= 10`, repo pushed in the last 90 days, optional `min_stars`/`max_stars` and `sort`). No invented "estimated hours".
+- **Resilient fallback & budget safety:** Budget is checked *before* calling the LLM and refunded on provider errors (`LLMError`). If Gemini fails, OpenRouter is tried; if both fail or quota is gone, deterministic rules generate the explanation instead of returning a 500.
+- **Serverless-friendly caching:** `IssueCache`, `RepoCache`, `ExplanationCache` (keyed by normalized sorted skills + locale), and `HttpETag` all live in Neon so warm/cold instances avoid wasting GitHub rate limits.
+- **Security & privacy:** Untrusted issue text is stripped of control characters, `<datos>` tags are defused, and bodies are truncated to 600 chars before reaching the prompt. Visitor IPs are stored only as salted SHA-256 hashes.
+- **Lightweight observability:** Each live response includes a `meta` block (`provider`, `latency_ms`, `repos_checked`, `cache_hits`) rendered in a collapsible `trace` panel in the UI.
+- **Client-side power features:** Shareable search URLs (`?skills=...&plang=...&topics=...&stars=...&sort=...`), request cancellation (`AbortController`), and local favorites (`localStorage`).
 
 ---
 
@@ -142,7 +181,16 @@ it spends `SNAPSHOT_LLM_BUDGET`, not the visitors' budget.
 `POST /api/recommend`
 
 ```json
-{ "skills": "python, docs, tests", "language": "Python", "limit": 3, "locale": "en" }
+{
+  "skills": "python, docs, tests",
+  "language": "Python",
+  "keywords": ["docs"],
+  "min_stars": 500,
+  "max_stars": 5000,
+  "sort": "fewest_comments",
+  "limit": 3,
+  "locale": "en"
+}
 ```
 
 ```json
@@ -153,8 +201,10 @@ it spends `SNAPSHOT_LLM_BUDGET`, not the visitors' budget.
       "title": "Add a usage example",
       "url": "https://github.com/owner/repo/issues/123456",
       "repo_full_name": "owner/repo",
-      "language": "python",
+      "language": "Python",
       "comments_count": 2,
+      "stargazers_count": 1420,
+      "updated_at": "2026-12-18T12:00:00+00:00",
       "labels": ["good first issue", "docs"],
       "why": "Matches docs. It has no assignee...",
       "from_cache": false
@@ -163,7 +213,33 @@ it spends `SNAPSHOT_LLM_BUDGET`, not the visitors' budget.
   "source": "agent",
   "stale": false,
   "budget_left": 27,
-  "ip_budget_left": 4
+  "ip_budget_left": 4,
+  "meta": {
+    "latency_ms": 842,
+    "repos_checked": 6,
+    "cache_hits": 0,
+    "provider": "gemini"
+  }
+}
+```
+
+### MCP server (local stdio)
+
+The backend ships an official `mcp>=2` (`MCPServer`) wrapper reusing `RepoCache`, `IssueCache`, and deterministic heuristics:
+
+```json
+{
+  "mcpServers": {
+    "good-first-issue-cache": {
+      "command": "python",
+      "args": ["-m", "app.services.mcp_server"],
+      "cwd": "/absolute/path/to/good-first-issue-agent/backend",
+      "env": {
+        "GITHUB_TOKEN": "your_readonly_pat",
+        "DATABASE_URL": "postgresql://..."
+      }
+    }
+  }
 }
 ```
 

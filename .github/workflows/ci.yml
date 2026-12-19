@@ -29,6 +29,21 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
+      - name: Check pyproject.toml and requirements.txt sync
+        run: |
+          python -c "
+          import pathlib, tomllib
+          data = tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8'))
+          pyproject = sorted(data['project']['dependencies'])
+          reqs = sorted(
+              line.strip()
+              for line in pathlib.Path('requirements.txt').read_text(encoding='utf-8').splitlines()
+              if line.strip() and not line.strip().startswith('#')
+          )
+          assert pyproject == reqs, f'Mismatch:\n  pyproject: {pyproject}\n  requirements: {reqs}'
+          print('pyproject.toml and requirements.txt are in sync.')
+          "
+
       - name: Lint with ruff
         run: ruff check .
 
