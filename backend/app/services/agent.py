@@ -35,7 +35,7 @@ log = logging.getLogger(__name__)
 
 MAX_TOOL_CALLS = 2
 MAX_CANDIDATES = 5
-MAX_REPOS_TO_CHECK = 5
+MAX_REPOS_TO_CHECK = 10
 MAX_WHY_CHARS = 600
 MAX_OUTPUT_TOKENS = 2048
 EXPLAIN_BATCH_SIZE = 4
@@ -236,7 +236,10 @@ async def _pick(
 
     picked: list[IssueItem] = []
     for item in items:
-        if passes_heuristics(item, by_name.get(item.repo_full_name)):
+        repo = by_name.get(item.repo_full_name)
+        if passes_heuristics(item, repo):
+            if not item.language and repo and repo.language:
+                item = item.model_copy(update={"language": repo.language})
             picked.append(item)
         if len(picked) >= limit:
             break
@@ -444,6 +447,20 @@ async def _call_agent(prompt: str) -> str:
     return str(result)
 
 
+async def _call_llm_or_agent(prompt: str, llm: LLMClient) -> str:
+    """Try Strands/Gemini first; fall back to OpenRouter when configured."""
+    secondary = getattr(llm, "secondary", None)
+    try:
+        if llm.name == "openrouter" and secondary is None:
+            return await llm.complete(prompt, system=SYSTEM_PROMPT)
+        return await _call_agent(prompt)
+    except LLMError as exc:
+        if secondary is not None:
+            log.warning("primary agent failed (%s); trying fallback provider", exc)
+            return await secondary.complete(prompt, system=SYSTEM_PROMPT)
+        raise
+
+
 async def explain_with_agent(
     items: list[IssueItem],
     skills: list[str],
@@ -451,18 +468,24 @@ async def explain_with_agent(
     locale: Locale = "es",
     *,
     consume: Callable[[], None] | None = None,
+    refund: Callable[[], None] | None = None,
 ) -> tuple[dict[int, str], str | None]:
     """Ask Strands for the explanations. Raise `LLMError` so the caller degrades.
 
-    The budget is charged for the real model call, even when the reply cannot
-    be parsed. The second value is a reason code when some reason falls back
-    to the rules.
+    The budget is charged for a completed model call (including unparseable
+    replies) and refunded if the provider itself fails. The second value is a
+    reason code when some reason falls back to the rules.
     """
     if llm.name == "null":
         raise LLMError("no LLM provider")
     if consume is not None:
         await asyncio.to_thread(consume)
-    reply = await _call_agent(_build_prompt(items, skills, locale))
+    try:
+        reply = await _call_llm_or_agent(_build_prompt(items, skills, locale), llm)
+    except LLMError:
+        if refund is not None:
+            await asyncio.to_thread(refund)
+        raise
     whys = _parse_reply(reply)
     picked = _pick_locale(whys, locale)
     reason: str | None = None
@@ -478,11 +501,12 @@ async def explain_bilingual(
     llm: LLMClient,
     *,
     consume: Callable[[], None] | None = None,
+    refund: Callable[[], None] | None = None,
 ) -> dict[int, dict[str, str]]:
     """Small batches with Spanish and English reasons (nightly job).
 
-    Each batch is one real model call and is charged to the budget. Batching
-    keeps the reply under the output token cap, so it does not get truncated.
+    Each batch is one real model call and is charged to the budget. Provider
+    failures are refunded; batching keeps replies under the output token cap.
     """
     if llm.name == "null":
         raise LLMError("no LLM provider")
@@ -492,7 +516,12 @@ async def explain_bilingual(
         try:
             if consume is not None:
                 await asyncio.to_thread(consume)
-            reply = await _call_agent(_build_prompt(batch, skills, "both"))
+            try:
+                reply = await _call_llm_or_agent(_build_prompt(batch, skills, "both"), llm)
+            except LLMError:
+                if refund is not None:
+                    await asyncio.to_thread(refund)
+                raise
         except (LLMError, DailyBudgetExceeded) as exc:
             if not collected:
                 raise
@@ -588,6 +617,7 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
                 services.llm,
                 locale,
                 consume=services.budget.consume,
+                refund=getattr(services.budget, "refund", None),
             )
             fallback_reason = parse_reason
         except DailyBudgetExceeded as exc:

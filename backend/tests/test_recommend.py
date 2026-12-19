@@ -269,3 +269,56 @@ def test_health_reports_limits_and_reset(services: Services) -> None:
     assert body["budget_limit"] == 5
     assert body["budget_reset_at"]
     assert body["ai_enabled"] is False
+
+
+def test_client_ip_prefers_vercel_edge_headers() -> None:
+    request = _FakeRequest(
+        {
+            "x-real-ip": "9.9.9.9",
+            "x-vercel-forwarded-for": "8.8.8.8",
+            "x-forwarded-for": "1.2.3.4, 5.6.7.8",
+        }
+    )
+
+    assert _client_ip(request) == "9.9.9.9"
+
+
+@pytest.mark.asyncio
+async def test_recommend_refunds_budget_on_provider_error(services: Services, monkeypatch) -> None:
+    from app.services.llm_client import LLMUnavailable
+
+    async def failing_call(prompt: str) -> str:
+        raise LLMUnavailable("provider down")
+
+    monkeypatch.setattr(agent_module, "_call_agent", failing_call)
+    services = services.model_copy(update={"llm": FakeLLM()})
+
+    response = await recommend(RecommendRequest(skills="python"), services)
+
+    assert response.source == "rules"
+    assert response.fallback_reason == "llm_error"
+    assert response.budget_left == 5
+
+
+@pytest.mark.asyncio
+async def test_recommend_uses_secondary_fallback_client(services: Services, monkeypatch) -> None:
+    from app.services.llm_client import FallbackClient, LLMUnavailable
+
+    async def failing_call(prompt: str) -> str:
+        raise LLMUnavailable("gemini down")
+
+    class SecondaryLLM:
+        name = "openrouter"
+
+        async def complete(self, prompt: str, *, system: str | None = None) -> str:
+            return '[{"issue_id": 900001, "why": "Respuesta de respaldo"}]'
+
+    monkeypatch.setattr(agent_module, "_call_agent", failing_call)
+    llm = FallbackClient(FakeLLM(), SecondaryLLM())
+    services = services.model_copy(update={"llm": llm})
+
+    response = await recommend(RecommendRequest(skills="python"), services)
+
+    assert response.source == "agent"
+    assert response.recommendations[0].why == "Respuesta de respaldo"
+    assert response.budget_left == 4

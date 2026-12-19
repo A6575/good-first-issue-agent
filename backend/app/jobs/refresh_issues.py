@@ -1,6 +1,6 @@
 """Nightly job: refresh the Neon cache and export `frontend/public/snapshot.json`.
 
-So the visitor sees issues at once, even while the Render API is asleep.
+So the visitor sees issues at once, even during a Vercel cold start.
 
 Usage:
     python -m app.jobs.refresh_issues [--out PATH] [--limit N] [--no-llm]
@@ -65,8 +65,9 @@ async def collect_issues(
     seeds: Iterable[tuple[str | None, Sequence[str]]] = SEED_QUERIES,
     limit: int = MAX_SNAPSHOT_ISSUES,
 ) -> list[IssueItem]:
-    """Gather issues that pass the heuristics, without repeating `issue_id`."""
-    picked: dict[int, IssueItem] = {}
+    """Gather issues that pass the heuristics, balanced across seeds."""
+    buckets: list[list[IssueItem]] = []
+    seen_ids: set[int] = set()
     for language, keywords in seeds:
         collected = None
         for attempt in range(MAX_RATE_LIMIT_RETRIES + 1):
@@ -93,14 +94,34 @@ async def collect_issues(
             continue
         result, names, repos = collected
         by_name = dict(zip(names, repos, strict=False))
+        bucket: list[IssueItem] = []
         for item in result.items:
-            if item.issue_id in picked:
+            if item.issue_id in seen_ids:
                 continue
-            if passes_heuristics(item, by_name.get(item.repo_full_name)):
-                picked[item.issue_id] = item
-            if len(picked) >= limit:
-                return list(picked.values())
-    return list(picked.values())
+            repo = by_name.get(item.repo_full_name)
+            if passes_heuristics(item, repo):
+                if not item.language and repo and repo.language:
+                    item = item.model_copy(update={"language": repo.language})
+                seen_ids.add(item.issue_id)
+                bucket.append(item)
+        if bucket:
+            buckets.append(bucket)
+
+    # Round-robin across seeds so early languages do not starve later ones.
+    picked: list[IssueItem] = []
+    depth = 0
+    while len(picked) < limit:
+        added = False
+        for bucket in buckets:
+            if depth < len(bucket):
+                picked.append(bucket[depth])
+                added = True
+                if len(picked) >= limit:
+                    return picked
+        if not added:
+            break
+        depth += 1
+    return picked
 
 
 async def build_snapshot(
@@ -127,7 +148,9 @@ async def build_snapshot(
         try:
             if budget.remaining() <= 0:
                 raise DailyBudgetExceeded("no budget for the nightly snapshot")
-            whys = await explain_bilingual(items, [], client, consume=budget.consume)
+            whys = await explain_bilingual(
+                items, [], client, consume=budget.consume, refund=budget.refund
+            )
             if len(whys) < len(items):
                 fallback_reason = "parse_error"
             used_rules = len(whys) < len(items)
@@ -156,7 +179,7 @@ async def build_snapshot(
             "labels": item.labels,
             "why": whys.get(item.issue_id, {}).get("why") or rules_why(item, [], "es"),
             "why_en": whys.get(item.issue_id, {}).get("why_en") or rules_why(item, [], "en"),
-            "from_cache": bool(whys.get(item.issue_id)),
+            "from_cache": False,
         }
         for item in items
     ]

@@ -123,3 +123,24 @@ def test_ip_daily_refund_gives_the_search_back(session_factory) -> None:
     guard.refund("h")
 
     assert guard.remaining("h") == 2
+
+
+def test_budget_refund_gives_the_llm_call_back(session_factory) -> None:
+    guard = BudgetGuard(session_factory, limit=2)
+    guard.consume()
+    guard.consume()
+    assert guard.remaining() == 0
+
+    guard.refund()
+
+    assert guard.remaining() == 1
+
+
+def test_ip_limiter_prunes_expired_keys() -> None:
+    clock = {"now": 0.0}
+    limiter = IpRateLimiter(max_requests=2, window_seconds=10, clock=lambda: clock["now"])
+
+    assert limiter.allow("1.1.1.1") is True
+    clock["now"] = 20.0
+    assert limiter.retry_after("1.1.1.1") == 0
+    assert "1.1.1.1" not in limiter._hits

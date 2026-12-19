@@ -21,10 +21,15 @@ DAILY_LIMIT_DETAIL = "límite diario de búsquedas alcanzado"
 def _client_ip(request: Request) -> str:
     """Visitor IP for the daily quota.
 
-    It uses the last entry of `X-Forwarded-For`: that is the one the Render
-    proxy adds. Entries on the left can be made up by the client, so they are
-    useless to rate limit. Without the header we use the connection IP.
+    Prefers Vercel's trusted edge headers (`x-real-ip`, `x-vercel-forwarded-for`).
+    Otherwise uses the last entry of `X-Forwarded-For` (added by the proxy);
+    entries on the left can be spoofed by the client. Without headers we fall
+    back to the connection IP.
     """
+    for header in ("x-real-ip", "x-vercel-forwarded-for"):
+        value = request.headers.get(header, "").strip()
+        if value:
+            return value.split(",")[-1].strip()
     forwarded = request.headers.get("x-forwarded-for", "")
     hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
     if hops:

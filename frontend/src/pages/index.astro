@@ -245,12 +245,27 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           const count = card.dataset.comments;
           if (meta && count) meta.textContent = msg("card.comments", { n: Number(count) });
           const whyEl = card.querySelector<HTMLElement>('[data-field="why"]');
+          const whyTextEl = card.querySelector<HTMLElement>('[data-field="why-text"]');
           const whyEs = card.dataset.whyEs;
-          if (whyEl && whyEs) {
-            whyEl.textContent =
-              getLocale() === "en" ? (card.dataset.whyEn ?? whyEs) : whyEs;
+          if (whyEs) {
+            const localized = getLocale() === "en" ? (card.dataset.whyEn ?? whyEs) : whyEs;
+            if (whyEl) whyEl.textContent = localized;
+            if (whyTextEl) whyTextEl.textContent = localized;
           }
         }
+      }
+
+      /** Accept only https://github.com/... links (defense in depth). */
+      function safeGitHubUrl(raw: string): string {
+        try {
+          const parsed = new URL(raw);
+          if (parsed.protocol === "https:" && parsed.hostname === "github.com") {
+            return parsed.href;
+          }
+        } catch {
+          /* fall through */
+        }
+        return "#";
       }
 
       async function showCard(
@@ -288,7 +303,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         set("link-title", `: ${item.title}`);
 
         const link = node.querySelector<HTMLAnchorElement>('[data-field="link"]');
-        if (link) link.href = item.url;
+        if (link) link.href = safeGitHubUrl(item.url);
 
         const labels = node.querySelector<HTMLUListElement>('[data-field="labels"]');
         if (labels) {
@@ -414,14 +429,20 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
       function setActiveOption(index: number) {
         const visible = visibleOptions();
-        for (const opt of languageOptions) opt.removeAttribute("data-active");
+        for (const opt of languageOptions) {
+          opt.removeAttribute("data-active");
+          opt.setAttribute("aria-selected", "false");
+        }
         if (index < 0 || index >= visible.length) {
           activeIndex = -1;
+          languageInput.removeAttribute("aria-activedescendant");
           return;
         }
         activeIndex = index;
         const target = visible[index];
         target.setAttribute("data-active", "true");
+        target.setAttribute("aria-selected", "true");
+        if (target.id) languageInput.setAttribute("aria-activedescendant", target.id);
         target.scrollIntoView({ block: "nearest" });
       }
 
@@ -499,6 +520,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
         const english = getLocale() === "en";
         for (const item of items) {
+          if (userSearched) return;
           const why = (english ? (item.why_en ?? item.why) : item.why) || item.why;
           await showCard(
             { ...item, why, why_es: item.why, why_en: item.why_en },

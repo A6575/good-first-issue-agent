@@ -85,9 +85,26 @@ class BudgetGuard:
             # Two requests inserted the same day row at once: retry one time.
             return self._consume_once(calls)
 
+    def refund(self, calls: int = 1) -> None:
+        """Give back `calls` when a provider error prevented the LLM call from completing."""
+        if calls <= 0:
+            return
+        with self._session_factory() as session:
+            day = today_key(self._clock())
+            row = session.exec(
+                select(self._table)
+                .where(self._table.date_utc == day)
+                .with_for_update()
+            ).one_or_none()
+            if row is None or row.llm_calls <= 0:
+                return
+            row.llm_calls = max(0, row.llm_calls - calls)
+            session.add(row)
+            session.commit()
+
 
 class IpRateLimiter:
-    """In-memory sliding window: enough with 1 worker on Render."""
+    """In-memory sliding window (per serverless instance on Vercel / single local worker)."""
 
     def __init__(
         self,
@@ -102,17 +119,25 @@ class IpRateLimiter:
         self._hits: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
 
-    def _prune(self, key: str, now: float) -> deque[float]:
-        hits = self._hits.setdefault(key, deque())
+    def _prune(self, key: str, now: float) -> deque[float] | None:
+        hits = self._hits.get(key)
+        if hits is None:
+            return None
         while hits and now - hits[0] > self._window:
             hits.popleft()
+        if not hits:
+            del self._hits[key]
+            return None
         return hits
 
     def allow(self, key: str) -> bool:
         with self._lock:
             now = self._clock()
             hits = self._prune(key, now)
-            if len(hits) >= self._max:
+            if hits is None:
+                hits = deque()
+                self._hits[key] = hits
+            elif len(hits) >= self._max:
                 return False
             hits.append(now)
             return True
@@ -229,8 +254,14 @@ class IpDailyGuard:
 
     def refund(self, ip_hash: str) -> None:
         """Give the reservation back when the search did not complete."""
+        day = today_key(self._clock())
         with self._session_factory() as session:
-            row = session.get(IpDailyUsage, (ip_hash, today_key(self._clock())))
+            row = session.exec(
+                select(IpDailyUsage)
+                .where(IpDailyUsage.ip_hash == ip_hash)
+                .where(IpDailyUsage.date_utc == day)
+                .with_for_update()
+            ).one_or_none()
             if row is None or row.requests_count <= 0:
                 return
             row.requests_count -= 1

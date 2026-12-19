@@ -65,8 +65,14 @@ const languages = Object.values(linguist as Record<string, unknown>)
           />
           <ul id="language-listbox" class="combobox__list" role="listbox" hidden>
             {
-              languages.map((name) => (
-                <li role="option" class="combobox__option" data-value={name} aria-selected="false">
+              languages.map((name, index) => (
+                <li
+                  id={`lang-opt-${index}`}
+                  role="option"
+                  class="combobox__option"
+                  data-value={name}
+                  aria-selected="false"
+                >
                   {name}
                 </li>
               ))

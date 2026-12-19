@@ -32,7 +32,7 @@ class IssueCache(SQLModel, table=True):
 
 
 class ExplanationCache(SQLModel, table=True):
-    cache_key: str = Field(primary_key=True)  # sha256(f"{issue_id}:{skills_hash}")
+    cache_key: str = Field(primary_key=True)  # sha256(f"{issue_id}:{skills_hash}:{locale}")
     issue_id: int = Field(sa_column=Column(BigInteger, index=True, nullable=False))
     skills_hash: str
     explanation: str

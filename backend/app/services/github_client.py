@@ -75,6 +75,7 @@ class IssueItem(BaseModel):
 class RepoInfo(BaseModel):
     full_name: str
     html_url: str = ""
+    language: str = ""
     pushed_at: datetime | None = None
     archived: bool = False
     stargazers_count: int = 0
@@ -296,6 +297,7 @@ class HttpGitHubSource:
         return RepoInfo(
             full_name=data.get("full_name", full_name),
             html_url=data.get("html_url", ""),
+            language=data.get("language") or "",
             pushed_at=data.get("pushed_at"),
             archived=bool(data.get("archived")),
             stargazers_count=int(data.get("stargazers_count") or 0),
@@ -364,6 +366,7 @@ class FixtureGitHubSource:
         return RepoInfo(
             full_name=data["full_name"],
             html_url=data.get("html_url", ""),
+            language=data.get("language") or "",
             pushed_at=data.get("pushed_at"),
             archived=bool(data.get("archived")),
             stargazers_count=int(data.get("stargazers_count") or 0),
