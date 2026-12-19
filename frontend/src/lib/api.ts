@@ -30,6 +30,13 @@ export type FallbackReason =
   | "parse_error"
   | "llm_error";
 
+export type ResponseMeta = {
+  latency_ms: number;
+  repos_checked: number;
+  cache_hits: number;
+  provider: string;
+};
+
 export type RecommendResponse = {
   recommendations: Recommendation[];
   source: string;
@@ -37,6 +44,7 @@ export type RecommendResponse = {
   budget_left: number | null;
   ip_budget_left: number | null;
   fallback_reason?: FallbackReason | string | null;
+  meta?: ResponseMeta | null;
 };
 
 export type Health = {

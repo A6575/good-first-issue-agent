@@ -99,6 +99,35 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           </button>
         </div>
 
+        <details id="trace-panel" class="trace" hidden>
+          <summary>
+            <span data-i18n="trace.title">trace · cómo respondió el agente</span>
+            <span id="trace-summary" class="trace__summary-meta"></span>
+          </summary>
+          <dl class="trace__grid">
+            <div class="trace__item">
+              <dt data-i18n="trace.provider">proveedor</dt>
+              <dd id="trace-provider">-</dd>
+            </div>
+            <div class="trace__item">
+              <dt data-i18n="trace.latency">latencia</dt>
+              <dd id="trace-latency">-</dd>
+            </div>
+            <div class="trace__item">
+              <dt data-i18n="trace.repos">repos revisados</dt>
+              <dd id="trace-repos">-</dd>
+            </div>
+            <div class="trace__item">
+              <dt data-i18n="trace.cache">cache hits</dt>
+              <dd id="trace-cache">-</dd>
+            </div>
+            <div class="trace__item" id="trace-fallback-row" hidden>
+              <dt data-i18n="trace.fallback">fallback</dt>
+              <dd id="trace-fallback">-</dd>
+            </div>
+          </dl>
+        </details>
+
         <ul
           id="results"
           class="results"
@@ -129,6 +158,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         recommend,
         starRangeBounds,
         type Recommendation,
+        type ResponseMeta,
         type SortOption,
         type StarRange,
       } from "../lib/api";
@@ -171,6 +201,14 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       const tabResults = document.querySelector<HTMLButtonElement>("#tab-results")!;
       const tabSaved = document.querySelector<HTMLButtonElement>("#tab-saved")!;
       const copyLinkBtn = document.querySelector<HTMLButtonElement>("#copy-link")!;
+      const tracePanel = document.querySelector<HTMLDetailsElement>("#trace-panel")!;
+      const traceSummary = document.querySelector<HTMLElement>("#trace-summary")!;
+      const traceProvider = document.querySelector<HTMLElement>("#trace-provider")!;
+      const traceLatency = document.querySelector<HTMLElement>("#trace-latency")!;
+      const traceRepos = document.querySelector<HTMLElement>("#trace-repos")!;
+      const traceCache = document.querySelector<HTMLElement>("#trace-cache")!;
+      const traceFallbackRow = document.querySelector<HTMLElement>("#trace-fallback-row")!;
+      const traceFallback = document.querySelector<HTMLElement>("#trace-fallback")!;
       const langToggle = document.querySelector<HTMLButtonElement>("#lang-toggle")!;
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -433,10 +471,33 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           .filter(Boolean);
       }
 
+      function renderTrace(
+        meta: ResponseMeta | null | undefined,
+        fallbackReason: string | null | undefined,
+      ) {
+        if (!meta) {
+          tracePanel.hidden = true;
+          return;
+        }
+        traceSummary.textContent = `${meta.provider} · ${meta.latency_ms} ms`;
+        traceProvider.textContent = meta.provider;
+        traceLatency.textContent = `${meta.latency_ms} ms`;
+        traceRepos.textContent = String(meta.repos_checked);
+        traceCache.textContent = String(meta.cache_hits);
+        if (fallbackReason) {
+          traceFallback.textContent = fallbackReason;
+          traceFallbackRow.hidden = false;
+        } else {
+          traceFallbackRow.hidden = true;
+        }
+        tracePanel.hidden = false;
+      }
+
       function setView(view: "results" | "saved") {
         activeView = view;
         tabResults.setAttribute("aria-pressed", view === "results" ? "true" : "false");
         tabSaved.setAttribute("aria-pressed", view === "saved" ? "true" : "false");
+        if (view === "saved") tracePanel.hidden = true;
       }
 
       function syncUrlFromForm() {
@@ -554,11 +615,13 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
           if (data.recommendations.length === 0) {
             lastResults = [];
+            renderTrace(data.meta, data.fallback_reason);
             setStatus("status.empty", "done");
             return;
           }
 
           lastResults = data.recommendations;
+          renderTrace(data.meta, data.fallback_reason);
           setStatus("status.writing", "busy");
           statusEl.scrollIntoView({
             behavior: reducedMotion.matches ? "auto" : "smooth",
