@@ -115,6 +115,7 @@ DATA_CLOSE = "</datos>"
 MAX_UNTRUSTED_CHARS = 600
 
 Locale = Literal["es", "en"]
+SortOption = Literal["relevance", "recent", "fewest_comments"]
 
 
 def as_untrusted(text: str, limit: int = MAX_UNTRUSTED_CHARS) -> str:
@@ -140,6 +141,9 @@ class RecommendRequest(BaseModel):
     keywords: list[str] | None = None
     limit: int = Field(default=3, ge=1, le=5)
     locale: Locale = "es"
+    min_stars: int | None = Field(default=None, ge=0, le=1_000_000)
+    max_stars: int | None = Field(default=None, ge=0, le=1_000_000)
+    sort: SortOption = "relevance"
 
     @field_validator("keywords")
     @classmethod
@@ -170,6 +174,8 @@ class Recommendation(BaseModel):
     labels: list[str] = Field(default_factory=list)
     why: str = ""
     from_cache: bool = False
+    stargazers_count: int = 0
+    updated_at: str | None = None
 
 
 class RecommendResponse(BaseModel):
@@ -222,9 +228,49 @@ def topics_from_skills(skills: list[str], language: str | None) -> list[str]:
     ][:MAX_QUERY_TERMS]
 
 
+def _matches_stars(
+    stars: int, min_stars: int | None, max_stars: int | None
+) -> bool:
+    if min_stars is not None and stars < min_stars:
+        return False
+    if max_stars is not None and stars > max_stars:
+        return False
+    return True
+
+
+def _sort_candidates(
+    entries: list[tuple[IssueItem, int]], sort: SortOption
+) -> list[tuple[IssueItem, int]]:
+    if sort == "recent":
+        return sorted(
+            entries,
+            key=lambda pair: (
+                pair[0].updated_at is not None,
+                pair[0].updated_at.timestamp() if pair[0].updated_at else 0.0,
+            ),
+            reverse=True,
+        )
+    if sort == "fewest_comments":
+        return sorted(
+            entries,
+            key=lambda pair: (
+                pair[0].comments_count,
+                -(pair[0].updated_at.timestamp() if pair[0].updated_at else 0.0),
+            ),
+        )
+    return entries
+
+
 async def _pick(
-    source: GitHubSource, language: str | None, keywords: list[str] | None, limit: int
-) -> list[IssueItem]:
+    source: GitHubSource,
+    language: str | None,
+    keywords: list[str] | None,
+    limit: int,
+    *,
+    min_stars: int | None = None,
+    max_stars: int | None = None,
+    sort: SortOption = "relevance",
+) -> list[tuple[IssueItem, int]]:
     result = await source.search_issues(
         language=language, keywords=keywords, limit=max(limit * 4, 10)
     )
@@ -234,25 +280,50 @@ async def _pick(
     repos = await asyncio.gather(*(source.get_repo(name) for name in names))
     by_name = dict(zip(names, repos, strict=False))
 
-    picked: list[IssueItem] = []
+    matched: list[tuple[IssueItem, int]] = []
     for item in items:
         repo = by_name.get(item.repo_full_name)
-        if passes_heuristics(item, repo):
-            if not item.language and repo and repo.language:
-                item = item.model_copy(update={"language": repo.language})
-            picked.append(item)
-        if len(picked) >= limit:
-            break
-    return picked
+        if not passes_heuristics(item, repo):
+            continue
+        stars = repo.stargazers_count if repo else 0
+        if not _matches_stars(stars, min_stars, max_stars):
+            continue
+        if not item.language and repo and repo.language:
+            item = item.model_copy(update={"language": repo.language})
+        matched.append((item, stars))
+    return _sort_candidates(matched, sort)[:limit]
 
 
 async def _candidates(
-    source: GitHubSource, language: str | None, keywords: list[str] | None, limit: int
-) -> list[IssueItem]:
+    source: GitHubSource,
+    language: str | None,
+    keywords: list[str] | None,
+    limit: int,
+    *,
+    min_stars: int | None = None,
+    max_stars: int | None = None,
+    sort: SortOption = "relevance",
+) -> list[tuple[IssueItem, int]]:
     """Search by topics and, if nothing is left, retry with the language only."""
-    picked = await _pick(source, language, keywords, limit)
+    picked = await _pick(
+        source,
+        language,
+        keywords,
+        limit,
+        min_stars=min_stars,
+        max_stars=max_stars,
+        sort=sort,
+    )
     if not picked and keywords:
-        picked = await _pick(source, language, None, limit)
+        picked = await _pick(
+            source,
+            language,
+            None,
+            limit,
+            min_stars=min_stars,
+            max_stars=max_stars,
+            sort=sort,
+        )
     return picked
 
 
@@ -594,7 +665,17 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
 
     topics = topics_from_skills(skills, req.language)
     keywords = list(dict.fromkeys([*(req.keywords or []), *topics]))
-    items = await _candidates(services.source, req.language, keywords, limit)
+    picked = await _candidates(
+        services.source,
+        req.language,
+        keywords,
+        limit,
+        min_stars=req.min_stars,
+        max_stars=req.max_stars,
+        sort=req.sort,
+    )
+    items = [item for item, _ in picked]
+    stars_by_id = {item.issue_id: stars for item, stars in picked}
     whys = await asyncio.to_thread(
         _cached_explanations, services.session_factory, items, shash, locale
     )
@@ -656,6 +737,8 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
                 labels=item.labels,
                 why=why,
                 from_cache=from_cache,
+                stargazers_count=stars_by_id.get(item.issue_id, 0),
+                updated_at=item.updated_at.isoformat() if item.updated_at else None,
             )
         )
 

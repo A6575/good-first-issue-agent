@@ -74,6 +74,31 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           <span class="caret" id="status-caret" aria-hidden="true" hidden></span>
         </p>
 
+        <div class="toolbar">
+          <div class="toolbar__tabs" role="group" aria-label="View">
+            <button
+              type="button"
+              id="tab-results"
+              class="tab-btn"
+              aria-pressed="true"
+              data-i18n="toolbar.results"
+            >
+              Resultados
+            </button>
+            <button type="button" id="tab-saved" class="tab-btn" aria-pressed="false">
+              Guardados (0)
+            </button>
+          </div>
+          <button
+            type="button"
+            id="copy-link"
+            class="copy-btn"
+            data-i18n="toolbar.copyLink"
+          >
+            Copiar enlace
+          </button>
+        </div>
+
         <ul
           id="results"
           class="results"
@@ -97,7 +122,22 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     </template>
 
     <script>
-      import { ApiError, fetchHealth, fetchSnapshot, recommend } from "../lib/api";
+      import {
+        ApiError,
+        fetchHealth,
+        fetchSnapshot,
+        recommend,
+        starRangeBounds,
+        type Recommendation,
+        type SortOption,
+        type StarRange,
+      } from "../lib/api";
+      import {
+        cycleFavorite,
+        getFavoriteStatus,
+        loadFavorites,
+        type FavoriteStatus,
+      } from "../lib/favorites";
       import {
         applyLocale,
         detectLocale,
@@ -122,11 +162,21 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       const resultsEl = document.querySelector<HTMLUListElement>("#results")!;
       const template = document.querySelector<HTMLTemplateElement>("#card-template")!;
       const submitButton = form.querySelector<HTMLButtonElement>(".run")!;
+      const cancelButton = document.querySelector<HTMLButtonElement>("#cancel-search")!;
+      const starsSelect = document.querySelector<HTMLSelectElement>("#stars")!;
+      const sortSelect = document.querySelector<HTMLSelectElement>("#sort")!;
+      const topicChips = Array.from(
+        form.querySelectorAll<HTMLButtonElement>(".chip[data-topic]"),
+      );
+      const tabResults = document.querySelector<HTMLButtonElement>("#tab-results")!;
+      const tabSaved = document.querySelector<HTMLButtonElement>("#tab-saved")!;
+      const copyLinkBtn = document.querySelector<HTMLButtonElement>("#copy-link")!;
       const langToggle = document.querySelector<HTMLButtonElement>("#lang-toggle")!;
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
       // The URL parameter wins, then the saved choice, then the browser language.
-      const urlLang = new URLSearchParams(window.location.search).get("lang");
+      const initialParams = new URLSearchParams(window.location.search);
+      const urlLang = initialParams.get("lang");
       applyLocale(urlLang === "en" || urlLang === "es" ? urlLang : detectLocale());
 
       type StatusState = "idle" | "busy" | "done" | "error";
@@ -238,12 +288,42 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         }
       }
 
+      function formatStars(count: number): string {
+        if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
+        return String(count);
+      }
+
+      function formatMeta(comments: number, stars: number): string {
+        const base = msg("card.comments", { n: comments });
+        return stars > 0 ? `${base} · ★ ${formatStars(stars)}` : base;
+      }
+
+      function labelForFavorite(status: FavoriteStatus | null): string {
+        if (status === "saved") return msg("card.saved");
+        if (status === "working") return msg("card.working");
+        return msg("card.save");
+      }
+
+      function updateSavedTabLabel() {
+        const count = loadFavorites().length;
+        tabSaved.textContent = msg("toolbar.saved", { n: count });
+      }
+
+      function applyFavoriteButton(btn: HTMLButtonElement, status: FavoriteStatus | null) {
+        btn.textContent = labelForFavorite(status);
+        btn.setAttribute("aria-pressed", status ? "true" : "false");
+        if (status) btn.dataset.status = status;
+        else delete btn.dataset.status;
+      }
+
       /** Rewrite the card meta line and the reason after a language switch. */
       function retranslateCards() {
+        updateSavedTabLabel();
         for (const card of resultsEl.querySelectorAll<HTMLElement>(".card")) {
           const meta = card.querySelector<HTMLElement>('[data-field="meta"]');
           const count = card.dataset.comments;
-          if (meta && count) meta.textContent = msg("card.comments", { n: Number(count) });
+          const stars = Number(card.dataset.stars ?? "0");
+          if (meta && count) meta.textContent = formatMeta(Number(count), stars);
           const whyEl = card.querySelector<HTMLElement>('[data-field="why"]');
           const whyTextEl = card.querySelector<HTMLElement>('[data-field="why-text"]');
           const whyEs = card.dataset.whyEs;
@@ -251,6 +331,11 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             const localized = getLocale() === "en" ? (card.dataset.whyEn ?? whyEs) : whyEs;
             if (whyEl) whyEl.textContent = localized;
             if (whyTextEl) whyTextEl.textContent = localized;
+          }
+          const saveBtn = card.querySelector<HTMLButtonElement>('[data-field="save"]');
+          const issueId = Number(card.dataset.issueId ?? "0");
+          if (saveBtn && issueId) {
+            applyFavoriteButton(saveBtn, getFavoriteStatus(issueId));
           }
         }
       }
@@ -269,16 +354,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       }
 
       async function showCard(
-        item: {
-          title: string;
-          repo_full_name: string;
-          url: string;
-          labels: string[];
-          why: string;
-          why_es?: string;
-          why_en?: string;
-          comments_count: number;
-        },
+        item: Recommendation & { why_es?: string },
         opts: { type?: boolean } = {},
       ) {
         const node = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
@@ -287,16 +363,19 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           if (target) target.textContent = value;
         };
 
+        const stars = item.stargazers_count ?? 0;
         const card = node.querySelector<HTMLElement>(".card");
         if (card) {
+          card.dataset.issueId = String(item.issue_id);
           card.dataset.comments = String(item.comments_count);
+          card.dataset.stars = String(stars);
           card.dataset.whyEs = item.why_es ?? item.why;
           if (item.why_en) card.dataset.whyEn = item.why_en;
         }
 
         set("title", item.title);
         set("repo", item.repo_full_name);
-        set("meta", msg("card.comments", { n: item.comments_count }));
+        set("meta", formatMeta(item.comments_count, stars));
         set("why-text", item.why);
         set("why", item.why);
 
@@ -304,6 +383,17 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
 
         const link = node.querySelector<HTMLAnchorElement>('[data-field="link"]');
         if (link) link.href = safeGitHubUrl(item.url);
+
+        const saveBtn = node.querySelector<HTMLButtonElement>('[data-field="save"]');
+        if (saveBtn) {
+          applyFavoriteButton(saveBtn, getFavoriteStatus(item.issue_id));
+          saveBtn.addEventListener("click", () => {
+            const { status } = cycleFavorite(item);
+            applyFavoriteButton(saveBtn, status);
+            updateSavedTabLabel();
+            if (activeView === "saved") void renderSavedView();
+          });
+        }
 
         const labels = node.querySelector<HTMLUListElement>('[data-field="labels"]');
         if (labels) {
@@ -332,6 +422,86 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
       let inFlight = false;
       let userSearched = false;
       let snapshotShown = false;
+      let activeController: AbortController | null = null;
+      let activeView: "results" | "saved" = "results";
+      let lastResults: Array<Recommendation & { why_es?: string }> = [];
+
+      function selectedTopics(): string[] {
+        return topicChips
+          .filter((chip) => chip.getAttribute("aria-pressed") === "true")
+          .map((chip) => chip.dataset.topic ?? "")
+          .filter(Boolean);
+      }
+
+      function setView(view: "results" | "saved") {
+        activeView = view;
+        tabResults.setAttribute("aria-pressed", view === "results" ? "true" : "false");
+        tabSaved.setAttribute("aria-pressed", view === "saved" ? "true" : "false");
+      }
+
+      function syncUrlFromForm() {
+        const params = new URLSearchParams();
+        const skills = skillsInput.value.trim();
+        const plang = languageInput.value.trim();
+        const topics = selectedTopics();
+        const stars = starsSelect.value;
+        const sort = sortSelect.value;
+        if (skills) params.set("skills", skills);
+        if (plang) params.set("plang", plang);
+        if (topics.length > 0) params.set("topics", topics.join(","));
+        if (stars) params.set("stars", stars);
+        if (sort && sort !== "relevance") params.set("sort", sort);
+        const query = params.toString();
+        const nextUrl = query ? `${window.location.pathname}?${query}` : window.location.pathname;
+        window.history.replaceState(null, "", nextUrl);
+      }
+
+      function applyParamsToForm(params: URLSearchParams): boolean {
+        const skills = params.get("skills")?.trim() ?? "";
+        if (!skills) return false;
+        skillsInput.value = skills;
+        const plang = params.get("plang")?.trim() ?? "";
+        if (plang) languageInput.value = plang;
+        const topics = (params.get("topics") ?? "")
+          .split(",")
+          .map((part) => part.trim().toLowerCase())
+          .filter(Boolean);
+        for (const chip of topicChips) {
+          const on = topics.includes(chip.dataset.topic ?? "");
+          chip.setAttribute("aria-pressed", on ? "true" : "false");
+        }
+        const stars = params.get("stars") ?? "";
+        if (["", "small", "medium", "large"].includes(stars)) starsSelect.value = stars;
+        const sort = params.get("sort") ?? "";
+        if (["relevance", "recent", "fewest_comments"].includes(sort)) sortSelect.value = sort;
+        return true;
+      }
+
+      async function renderSavedView() {
+        setView("saved");
+        clearResults();
+        const saved = loadFavorites();
+        if (saved.length === 0) {
+          setStatus("results.savedEmpty", "idle");
+          return;
+        }
+        const english = getLocale() === "en";
+        for (const entry of saved) {
+          const why = (english ? (entry.why_en ?? entry.why) : (entry.why_es ?? entry.why)) || entry.why;
+          await showCard({ ...entry, why }, { type: false });
+        }
+        setStatus("status.savedView", "done", { n: saved.length });
+      }
+
+      async function renderLastResults() {
+        setView("results");
+        clearResults();
+        const english = getLocale() === "en";
+        for (const item of lastResults) {
+          const why = (english ? (item.why_en ?? item.why) : (item.why_es ?? item.why)) || item.why;
+          await showCard({ ...item, why }, { type: false });
+        }
+      }
 
       async function run() {
         if (inFlight) return;
@@ -348,28 +518,47 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           return;
         }
 
+        const topics = selectedTopics();
+        const stars = starsSelect.value as StarRange;
+        const sort = (sortSelect.value || "relevance") as SortOption;
+        syncUrlFromForm();
+        setView("results");
+
         inFlight = true;
         submitButton.disabled = true;
+        cancelButton.hidden = false;
         resultsEl.setAttribute("aria-busy", "true");
         clearResults();
         setStatus("status.busy", "busy");
+
+        const controller = new AbortController();
+        activeController = controller;
+        const signal =
+          typeof AbortSignal.any === "function"
+            ? AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)])
+            : controller.signal;
 
         try {
           const data = await recommend(
             {
               skills,
               language: languageInput.value.trim() || null,
+              keywords: topics.length > 0 ? topics : null,
               limit: 3,
               locale: getLocale(),
+              ...starRangeBounds(stars),
+              sort,
             },
-            AbortSignal.timeout(120_000),
+            signal,
           );
 
           if (data.recommendations.length === 0) {
+            lastResults = [];
             setStatus("status.empty", "done");
             return;
           }
 
+          lastResults = data.recommendations;
           setStatus("status.writing", "busy");
           statusEl.scrollIntoView({
             behavior: reducedMotion.matches ? "auto" : "smooth",
@@ -388,7 +577,9 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
             data.fallback_reason ?? null,
           );
         } catch (error) {
-          if (error instanceof ApiError && error.status === 429) {
+          if (controller.signal.aborted) {
+            setStatus("status.cancelled", "idle");
+          } else if (error instanceof ApiError && error.status === 429) {
             const wait = error.retryAfter ?? 60;
             if (wait >= 600) setStatus("status.quotaExhausted", "error");
             else setStatus("status.rateLimited", "error", { n: wait });
@@ -401,10 +592,48 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
           }
         } finally {
           inFlight = false;
+          activeController = null;
           submitButton.disabled = false;
+          cancelButton.hidden = true;
           resultsEl.setAttribute("aria-busy", "false");
         }
       }
+
+      for (const chip of topicChips) {
+        chip.addEventListener("click", () => {
+          const next = chip.getAttribute("aria-pressed") !== "true";
+          chip.setAttribute("aria-pressed", next ? "true" : "false");
+        });
+      }
+
+      cancelButton.addEventListener("click", () => {
+        activeController?.abort();
+      });
+
+      tabResults.addEventListener("click", () => {
+        if (activeView === "results") return;
+        void renderLastResults();
+      });
+
+      tabSaved.addEventListener("click", () => {
+        void renderSavedView();
+      });
+
+      copyLinkBtn.addEventListener("click", async () => {
+        syncUrlFromForm();
+        const url = window.location.href;
+        try {
+          await navigator.clipboard.writeText(url);
+          copyLinkBtn.textContent = msg("toolbar.copied");
+          window.setTimeout(() => {
+            copyLinkBtn.textContent = msg("toolbar.copyLink");
+          }, 1800);
+        } catch {
+          window.prompt(msg("toolbar.copyLink"), url);
+        }
+      });
+
+      updateSavedTabLabel();
 
       langToggle.addEventListener("click", () => {
         const next = getLocale() === "es" ? "en" : "es";
@@ -518,6 +747,7 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         const items = snapshot?.recommendations ?? [];
         if (userSearched || items.length === 0) return;
 
+        lastResults = items.map((item) => ({ ...item, why_es: item.why }));
         const english = getLocale() === "en";
         for (const item of items) {
           if (userSearched) return;
@@ -540,7 +770,13 @@ const basePath = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         renderStatus();
       }
 
+      const hasSharedSearch = applyParamsToForm(initialParams);
+
       void (async () => {
+        if (hasSharedSearch) {
+          await run();
+          return;
+        }
         const [, health] = await Promise.all([
           showSnapshot(),
           fetchHealth(AbortSignal.timeout(5_000)),

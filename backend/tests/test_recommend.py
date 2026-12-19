@@ -322,3 +322,71 @@ async def test_recommend_uses_secondary_fallback_client(services: Services, monk
     assert response.source == "agent"
     assert response.recommendations[0].why == "Respuesta de respaldo"
     assert response.budget_left == 4
+
+
+@pytest.mark.asyncio
+async def test_recommend_filters_by_stars_and_sorts(services: Services) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.services.github_client import RepoInfo, SearchResult
+
+    now = datetime.now(UTC)
+
+    class MultiRepoSource:
+        async def search_issues(self, *, language=None, keywords=None, limit=30):
+            return SearchResult(
+                items=[
+                    IssueItem(
+                        issue_id=1,
+                        repo_full_name="org/small",
+                        title="Small repo issue",
+                        url="https://github.com/org/small/issues/1",
+                        comments_count=5,
+                        updated_at=now - timedelta(days=2),
+                    ),
+                    IssueItem(
+                        issue_id=2,
+                        repo_full_name="org/big",
+                        title="Big repo issue",
+                        url="https://github.com/org/big/issues/2",
+                        comments_count=1,
+                        updated_at=now - timedelta(days=10),
+                    ),
+                    IssueItem(
+                        issue_id=3,
+                        repo_full_name="org/mid",
+                        title="Mid repo issue",
+                        url="https://github.com/org/mid/issues/3",
+                        comments_count=3,
+                        updated_at=now - timedelta(days=1),
+                    ),
+                ]
+            )
+
+        async def get_repo(self, full_name):
+            stars = {"org/small": 200, "org/mid": 1500, "org/big": 10000}[full_name]
+            return RepoInfo(
+                full_name=full_name,
+                language="Python",
+                pushed_at=now,
+                archived=False,
+                stargazers_count=stars,
+            )
+
+    svc = services.model_copy(update={"source": MultiRepoSource()})
+
+    filtered = await recommend(
+        RecommendRequest(skills="python", min_stars=500, max_stars=5000), svc
+    )
+    assert [r.issue_id for r in filtered.recommendations] == [3]
+    assert filtered.recommendations[0].stargazers_count == 1500
+
+    by_comments = await recommend(
+        RecommendRequest(skills="python", sort="fewest_comments", limit=3), svc
+    )
+    assert [r.issue_id for r in by_comments.recommendations] == [2, 3, 1]
+
+    by_recent = await recommend(
+        RecommendRequest(skills="python", sort="recent", limit=3), svc
+    )
+    assert [r.issue_id for r in by_recent.recommendations] == [3, 1, 2]

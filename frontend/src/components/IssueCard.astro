@@ -43,10 +43,20 @@ const {
     <span class="card__meta" data-field="meta">
       {commentsCount} comentarios
     </span>
-    <a class="card__link" href={url} data-field="link" target="_blank" rel="noopener noreferrer">
-      <span data-i18n="card.view">Ver issue</span
-      ><span class="visually-hidden" data-field="link-title">: {title}</span>
-      <span aria-hidden="true"> →</span>
-    </a>
+    <div class="card__actions">
+      <button
+        type="button"
+        class="save-btn"
+        data-field="save"
+        aria-pressed="false"
+      >
+        Guardar
+      </button>
+      <a class="card__link" href={url} data-field="link" target="_blank" rel="noopener noreferrer">
+        <span data-i18n="card.view">Ver issue</span
+        ><span class="visually-hidden" data-field="link-title">: {title}</span>
+        <span aria-hidden="true"> →</span>
+      </a>
+    </div>
   </footer>
 </article>

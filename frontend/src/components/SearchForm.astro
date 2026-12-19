@@ -81,13 +81,60 @@ const languages = Object.values(linguist as Record<string, unknown>)
         </div>
       </div>
 
-      <button type="submit" class="run">
-        <span aria-hidden="true" data-i18n="form.submit">./buscar</span>
-        <span class="visually-hidden" data-i18n="form.submitLabel">Buscar issues para mí</span>
-      </button>
+      <div class="search__actions">
+        <button type="submit" class="run">
+          <span aria-hidden="true" data-i18n="form.submit">./buscar</span>
+          <span class="visually-hidden" data-i18n="form.submitLabel">Buscar issues para mí</span>
+        </button>
+        <button type="button" id="cancel-search" class="cancel" hidden>
+          <span aria-hidden="true" data-i18n="form.cancel">./cancelar</span>
+          <span class="visually-hidden" data-i18n="form.cancelLabel">Cancelar búsqueda</span>
+        </button>
+      </div>
     </div>
     <p id="language-hint" class="hint" data-i18n="form.languageHint">
       {languages.length} lenguajes de GitHub.
     </p>
+
+    <div class="filters">
+      <div class="field">
+        <span class="field__label" data-i18n="form.topicsLabel">Tema (opcional)</span>
+        <div class="chips" role="group" aria-label="Topics">
+          {
+            ["docs", "tests", "bug", "enhancement"].map((topic) => (
+              <button
+                type="button"
+                class="chip"
+                data-topic={topic}
+                aria-pressed="false"
+              >
+                {topic}
+              </button>
+            ))
+          }
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="stars" data-i18n="form.starsLabel">Estrellas del repo</label>
+        <select id="stars" name="stars" class="select">
+          <option value="" data-i18n="form.starsAny">Cualquiera</option>
+          <option value="small" data-i18n="form.starsSmall">&lt; 500 ★</option>
+          <option value="medium" data-i18n="form.starsMedium">500 – 5k ★</option>
+          <option value="large" data-i18n="form.starsLarge">&gt; 5k ★</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="sort" data-i18n="form.sortLabel">Ordenar por</label>
+        <select id="sort" name="sort" class="select">
+          <option value="relevance" data-i18n="form.sortRelevance">Relevancia</option>
+          <option value="recent" data-i18n="form.sortRecent">Más recientes</option>
+          <option value="fewest_comments" data-i18n="form.sortFewestComments">
+            Menos comentarios
+          </option>
+        </select>
+      </div>
+    </div>
   </form>
 </search>
