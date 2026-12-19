@@ -177,7 +177,7 @@ quota), `503` with `Retry-After` when GitHub fails.
 
 ## 6. Limits and privacy
 
-- One search per IP and day (`IP_DAILY_LIMIT`), 5 requests per minute, and a
+- Up to 5 searches per IP and day (`IP_DAILY_LIMIT`), 5 requests per minute, and a
   global cap of 30 LLM calls per day (`DAILY_LLM_BUDGET`).
 - IPs are stored only as salted SHA-256 hashes.
 - Issue text is treated as data: control characters removed, `<datos>` tags
