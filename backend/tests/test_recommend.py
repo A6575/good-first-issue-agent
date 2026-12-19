@@ -8,11 +8,13 @@ from app.core.budget import BudgetGuard, IpDailyGuard, IpRateLimiter
 from app.db.engine import SqliteBackend, create_engine_for, init_db
 from app.services import agent as agent_module
 from app.services.agent import (
+    RankedReasons,
+    Reason,
     RecommendRequest,
     Services,
     _build_prompt,
-    _parse_reply,
     normalize_skills,
+    pick_ranked,
     recommend,
     rules_why,
     skills_hash,
@@ -227,16 +229,42 @@ def test_issue_without_a_github_url_is_dropped() -> None:
     assert HttpGitHubSource._to_issue(ok) is not None
 
 
-def test_parse_reply_accepts_fences_and_trailing_commas() -> None:
-    text = '```json\n[{"issue_id": 1, "why": "ok",}]\n```'
+def _item(issue_id: int, title: str = "Fix docs") -> IssueItem:
+    return IssueItem(
+        issue_id=issue_id,
+        repo_full_name="r/r",
+        title=title,
+        url=f"https://github.com/r/r/issues/{issue_id}",
+        labels=["good first issue"],
+    )
 
-    assert _parse_reply(text) == {1: {"why": "ok"}}
+
+def test_pick_ranked_keeps_order_and_drops_bad_ids() -> None:
+    items = [_item(1), _item(2)]
+    entries = [
+        Reason(issue_id=2, why="  Mejor   opción  "),
+        Reason(issue_id=2, why="repetida"),
+        Reason(issue_id=99, why="inventada"),
+        Reason(issue_id=1, why=""),
+    ]
+
+    chosen, gaps = pick_ranked(entries, items, ["python"], "es", limit=2)
+
+    assert [(item.issue_id, why) for item, why in chosen] == [
+        (2, "Mejor opción"),
+        (1, rules_why(items[0], ["python"], "es")),
+    ]
+    assert gaps is True
 
 
-def test_parse_reply_recovers_complete_objects_from_a_cut_array() -> None:
-    text = '[{"issue_id": 1, "why": "uno"}, {"issue_id": 2, "why": "dos'
+def test_pick_ranked_complete_has_no_gaps_and_respects_limit() -> None:
+    items = [_item(1), _item(2), _item(3)]
+    entries = [Reason(issue_id=3, why="c"), Reason(issue_id=1, why="a")]
 
-    assert _parse_reply(text) == {1: {"why": "uno"}}
+    chosen, gaps = pick_ranked(entries, items, ["python"], "en", limit=2)
+
+    assert [item.issue_id for item, _ in chosen] == [3, 1]
+    assert gaps is False
 
 
 class FakeLLM:
@@ -244,17 +272,19 @@ class FakeLLM:
 
 
 @pytest.mark.asyncio
-async def test_recommend_consumes_budget_when_the_reply_does_not_parse(
+async def test_recommend_fills_gaps_with_rules_when_ids_are_invalid(
     services: Services, monkeypatch
 ) -> None:
-    async def fake_call(prompt: str) -> str:
-        return "not json at all"
+    async def fake_call(prompt: str, output_model, *, usage_out=None):
+        return RankedReasons(recommendations=[Reason(issue_id=999999, why="Inventada")])
 
     monkeypatch.setattr(agent_module, "_call_agent", fake_call)
     services = services.model_copy(update={"llm": FakeLLM()})
 
     response = await recommend(RecommendRequest(skills="python"), services)
 
+    assert [r.issue_id for r in response.recommendations] == [900001]
+    assert "sin responsable" in response.recommendations[0].why
     assert response.source == "rules"
     assert response.fallback_reason == "parse_error"
     assert response.budget_left == 4
@@ -287,7 +317,7 @@ def test_client_ip_prefers_vercel_edge_headers() -> None:
 async def test_recommend_refunds_budget_on_provider_error(services: Services, monkeypatch) -> None:
     from app.services.llm_client import LLMUnavailable
 
-    async def failing_call(prompt: str) -> str:
+    async def failing_call(prompt: str, output_model, *, usage_out=None):
         raise LLMUnavailable("provider down")
 
     monkeypatch.setattr(agent_module, "_call_agent", failing_call)
@@ -304,14 +334,17 @@ async def test_recommend_refunds_budget_on_provider_error(services: Services, mo
 async def test_recommend_uses_secondary_fallback_client(services: Services, monkeypatch) -> None:
     from app.services.llm_client import FallbackClient, LLMUnavailable
 
-    async def failing_call(prompt: str) -> str:
+    async def failing_call(prompt: str, output_model, *, usage_out=None):
         raise LLMUnavailable("gemini down")
 
     class SecondaryLLM:
         name = "openrouter"
 
         async def complete(self, prompt: str, *, system: str | None = None) -> str:
-            return '[{"issue_id": 900001, "why": "Respuesta de respaldo"}]'
+            return (
+                '{"recommendations": [{"issue_id": 900001, '
+                '"why": "Respuesta de respaldo"}]}'
+            )
 
     monkeypatch.setattr(agent_module, "_call_agent", failing_call)
     llm = FallbackClient(FakeLLM(), SecondaryLLM())
@@ -395,3 +428,71 @@ async def test_recommend_filters_by_stars_and_sorts(services: Services) -> None:
     assert by_recent.meta.cache_hits == 0
     assert by_recent.meta.provider == "rules"
     assert by_recent.meta.latency_ms >= 0
+
+
+@pytest.mark.asyncio
+async def test_recommend_uses_the_agent_ranking_and_caches_it(
+    services: Services, monkeypatch
+) -> None:
+    from datetime import UTC, datetime
+
+    from app.services.github_client import RepoInfo, SearchResult
+
+    now = datetime.now(UTC)
+
+    class MultiIssueSource:
+        async def search_issues(self, *, language=None, keywords=None, limit=30):
+            return SearchResult(
+                items=[
+                    IssueItem(
+                        issue_id=i,
+                        repo_full_name="org/repo",
+                        title=f"Issue {i}",
+                        url=f"https://github.com/org/repo/issues/{i}",
+                        labels=["good first issue"],
+                        updated_at=now,
+                    )
+                    for i in (1, 2, 3, 4)
+                ][:limit]
+            )
+
+        async def get_repo(self, full_name):
+            return RepoInfo(
+                full_name=full_name,
+                language="Python",
+                pushed_at=now,
+                archived=False,
+                stargazers_count=100,
+            )
+
+    calls: list[str] = []
+
+    async def fake_call(prompt: str, output_model, *, usage_out=None):
+        calls.append(prompt)
+        return RankedReasons(
+            recommendations=[
+                Reason(issue_id=3, why="Encaja con python"),
+                Reason(issue_id=1, why="También encaja"),
+            ]
+        )
+
+    monkeypatch.setattr(agent_module, "_call_agent", fake_call)
+    svc = services.model_copy(update={"source": MultiIssueSource(), "llm": FakeLLM()})
+
+    first = await recommend(RecommendRequest(skills="python", limit=2), svc)
+
+    assert [r.issue_id for r in first.recommendations] == [3, 1]
+    assert first.source == "agent"
+    assert first.fallback_reason is None
+    assert first.budget_left == 4
+    assert all(r.from_cache is False for r in first.recommendations)
+
+    second = await recommend(RecommendRequest(skills="python", limit=2), svc)
+
+    assert [r.issue_id for r in second.recommendations] == [3, 1]
+    assert second.source == "cache"
+    assert second.budget_left == 4
+    assert second.meta is not None
+    assert second.meta.cache_hits == 2
+    assert all(r.from_cache for r in second.recommendations)
+    assert len(calls) == 1

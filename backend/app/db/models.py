@@ -39,6 +39,18 @@ class ExplanationCache(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class RankingCache(SQLModel, table=True):
+    """Ordered picks for one (skills, locale, limit, candidate pool).
+
+    The pool ids are part of `cache_key`: if GitHub returns other candidates,
+    the row is a miss and the agent ranks again.
+    """
+
+    cache_key: str = Field(primary_key=True)  # sha256(f"{skills_hash}:{locale}:{limit}:{pool}")
+    payload: str  # JSON list of {"issue_id": int, "why": str}, best first
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class DailyBudget(SQLModel, table=True):
     date_utc: str = Field(primary_key=True)  # "YYYY-MM-DD"
     llm_calls: int = 0
