@@ -98,3 +98,41 @@ async def test_bilingual_batches_charge_one_call_per_batch(
     assert len(prompts) == 2
     assert len(whys) == 5
     assert budget.used() == 2
+
+
+@pytest.mark.asyncio
+async def test_collect_issues_balances_seeds_round_robin() -> None:
+    from datetime import UTC, datetime
+
+    from app.services.github_client import RepoInfo, SearchResult
+
+    class MultiSeedSource:
+        async def search_issues(self, *, language=None, keywords=None, limit=30):
+            base = 100 if language == "python" else 200
+            return SearchResult(
+                items=[
+                    IssueItem(
+                        issue_id=base + i,
+                        repo_full_name=f"org/{language}",
+                        title=f"{language} issue {i}",
+                        url=f"https://github.com/org/{language}/issues/{i}",
+                    )
+                    for i in range(4)
+                ]
+            )
+
+        async def get_repo(self, full_name):
+            lang = full_name.split("/")[-1]
+            return RepoInfo(
+                full_name=full_name,
+                language=lang,
+                pushed_at=datetime.now(UTC),
+                archived=False,
+            )
+
+    items = await collect_issues(
+        MultiSeedSource(), seeds=(("python", ()), ("go", ())), limit=4
+    )
+
+    assert [i.issue_id for i in items] == [100, 200, 101, 201]
+    assert [i.language for i in items] == ["python", "go", "python", "go"]

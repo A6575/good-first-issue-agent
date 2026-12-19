@@ -147,6 +147,10 @@ class FallbackClient:
         self._secondary = secondary
         self.name = primary.name
 
+    @property
+    def secondary(self) -> LLMClient:
+        return self._secondary
+
     async def complete(self, prompt: str, *, system: str | None = None) -> str:
         try:
             return await self._primary.complete(prompt, system=system)
