@@ -22,7 +22,7 @@ flowchart LR
     P -->|"POST /api/recommend"| A["FastAPI Serverless (Vercel Hobby)"]
 
     A --> B["Budget & Rate Guards"]
-    A --> C["Neon Postgres (IssueCache, RepoCache, ExplanationCache, ETags)"]
+    A --> C["Neon Postgres (IssueCache, RepoCache, RankingCache, ETags)"]
     A --> G["GitHub REST API (PAT + ETag/304)"]
     A --> L["Strands Agent (Gemini Flash-Lite)"]
     L -.->|"Fallback on error"| O["OpenRouter (:free)"]
@@ -39,8 +39,10 @@ flowchart LR
 - **Zero-cost architecture ($0/month):** Static Astro frontend on GitHub Pages, single FastAPI serverless function on Vercel Hobby, Neon Postgres free tier, Gemini Flash-Lite free tier, and optional OpenRouter `:free` fallback.
 - **No blank screen on cold start:** A nightly GitHub Actions job publishes `snapshot.json` (balanced round-robin across 6 languages). The UI renders it immediately while checking `/api/health`.
 - **Real GitHub signals only:** Filters rely strictly on API facts (`assignee is None`, no pull request attached, `comments_count <= 10`, repo pushed in the last 90 days, optional `min_stars`/`max_stars` and `sort`). No invented "estimated hours".
+- **Structured output, not regex:** The Strands agent uses Gemini Flash-Lite with a Pydantic schema (`structured_output_model`): it picks and ranks the best candidates out of up to 8 and writes one reason per pick. The code drops unknown or repeated ids and fills gaps with deterministic rule-based reasons.
 - **Resilient fallback & budget safety:** Budget is checked *before* calling the LLM and refunded on provider errors (`LLMError`). If Gemini fails, OpenRouter is tried; if both fail or quota is gone, deterministic rules generate the explanation instead of returning a 500.
-- **Serverless-friendly caching:** `IssueCache`, `RepoCache`, `ExplanationCache` (keyed by normalized sorted skills + locale), and `HttpETag` all live in Neon so warm/cold instances avoid wasting GitHub rate limits.
+- **Serverless-friendly caching:** `IssueCache`, `RepoCache`, `RankingCache` (keyed by normalized sorted skills + locale + limit + candidate pool), and `HttpETag` all live in Neon so warm/cold instances avoid wasting GitHub rate limits and repeat queries keep the same order.
+- **Measured ranking:** `backend/evals/` holds an offline mini-eval (12 fixed cases with hand-graded candidates) that compares the LLM ranking against the deterministic order (NDCG@k, gaps, valid ids, grounded reasons, tokens, latency).
 - **Security & privacy:** Untrusted issue text is stripped of control characters, `<datos>` tags are defused, and bodies are truncated to 600 chars before reaching the prompt. Visitor IPs are stored only as salted SHA-256 hashes.
 - **Lightweight observability:** Each live response includes a `meta` block (`provider`, `latency_ms`, `repos_checked`, `cache_hits`) rendered in a collapsible `trace` panel in the UI.
 - **Client-side power features:** Shareable search URLs (`?skills=...&plang=...&topics=...&stars=...&sort=...`), request cancellation (`AbortController`), and local favorites (`localStorage`).
@@ -174,6 +176,19 @@ cd backend
 It writes `frontend/public/snapshot.json` (ignored by git). Without `--no-llm`
 it spends `SNAPSHOT_LLM_BUDGET`, not the visitors' budget.
 
+### Mini-eval offline (`evals/`)
+
+```bash
+cd backend
+.venv/Scripts/python -m evals.run_eval --no-llm   # deterministic baseline only
+.venv/Scripts/python -m evals.run_eval            # LLM ranking (needs GEMINI_API_KEY)
+```
+
+The cases live in `backend/evals/cases.json`: fixed queries with 6 candidates
+graded 0–3 by hand. The script prints NDCG@k for the baseline order and for
+the LLM ranking, plus gaps (rule-filled reasons), valid ids, grounded reasons,
+latency and tokens. It uses no database and no GitHub calls.
+
 ---
 
 ## 5. API
@@ -242,6 +257,14 @@ The backend ships an official `mcp>=2` (`MCPServer`) wrapper reusing `RepoCache`
   }
 }
 ```
+
+Demo: run the server with the config above (any MCP client), or with the MCP
+Inspector: `npx @modelcontextprotocol/inspector python -m app.services.mcp_server`
+from `backend/`. Call `tools/list` to see `search_cached_issues` and
+`get_repo_activity`, then `tools/call` with
+`{"name": "search_cached_issues", "arguments": {"language": "python", "keywords": "docs", "limit": 3}}`.
+The answer has the shape `{"issues": [...], "from_cache": false}` and reuses
+the Neon cache (6 h TTL) and the deterministic heuristics.
 
 `locale` is `es` (default) or `en`; it sets the language of `why`.
 Errors: `422` bad payload, `429` with `Retry-After` (per-IP window or daily

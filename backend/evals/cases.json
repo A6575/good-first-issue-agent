@@ -1,0 +1,964 @@
+{
+  "cases": [
+    {
+      "id": "python-docs",
+      "skills": "python, docs, markdown",
+      "language": "Python",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 101,
+          "repo_full_name": "acme/pycli",
+          "title": "Fix broken pip install command in README",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 1,
+          "body": "The README says pip install pycli but the package is py-cli. New users get confused.",
+          "grade": 3
+        },
+        {
+          "issue_id": 104,
+          "repo_full_name": "acme/pycli",
+          "title": "Flaky retry test on Windows",
+          "labels": [
+            "good first issue",
+            "bug"
+          ],
+          "comments_count": 4,
+          "body": "test_retry_timing sometimes fails on the Windows CI runner due to timer resolution.",
+          "grade": 1
+        },
+        {
+          "issue_id": 103,
+          "repo_full_name": "acme/pycli",
+          "title": "Add type hints to the public API",
+          "labels": [
+            "good first issue",
+            "typing"
+          ],
+          "comments_count": 3,
+          "body": "Public functions in pycli/api.py have no type hints, which makes editor support weak.",
+          "grade": 2
+        },
+        {
+          "issue_id": 106,
+          "repo_full_name": "acme/pycli",
+          "title": "Rewrite async scheduler internals",
+          "labels": [
+            "good first issue",
+            "core"
+          ],
+          "comments_count": 6,
+          "body": "Replace the event loop scheduler with a task group based implementation.",
+          "grade": 0
+        },
+        {
+          "issue_id": 102,
+          "repo_full_name": "acme/pycli",
+          "title": "Add markdown docs for the config file",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 2,
+          "body": "The config options are only described in code comments. They should be in docs/configuration.md.",
+          "grade": 3
+        },
+        {
+          "issue_id": 105,
+          "repo_full_name": "acme/pycli",
+          "title": "Investigate slow JSON parser",
+          "labels": [
+            "good first issue",
+            "performance"
+          ],
+          "comments_count": 5,
+          "body": "Profiling shows the JSON parser is slow on large payloads. We need a benchmark first.",
+          "grade": 1
+        }
+      ]
+    },
+    {
+      "id": "react-typescript-ui",
+      "skills": "react, typescript, css, accessibility",
+      "language": "TypeScript",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 202,
+          "repo_full_name": "acme/ui-kit",
+          "title": "Focus ring disappears in the dark theme",
+          "labels": [
+            "good first issue",
+            "css"
+          ],
+          "comments_count": 2,
+          "body": "In dark mode the button focus outline has the same color as the background.",
+          "grade": 3
+        },
+        {
+          "issue_id": 201,
+          "repo_full_name": "acme/ui-kit",
+          "title": "Add a missing accessible name to the modal close button",
+          "labels": [
+            "good first issue",
+            "accessibility"
+          ],
+          "comments_count": 1,
+          "body": "The close button in Modal.tsx has no aria-label, so screen readers read button.",
+          "grade": 3
+        },
+        {
+          "issue_id": 205,
+          "repo_full_name": "acme/ui-kit",
+          "title": "Upgrade the webpack config to version 6",
+          "labels": [
+            "good first issue",
+            "tooling"
+          ],
+          "comments_count": 3,
+          "body": "The build still uses webpack 5. Update config, loaders and CI cache keys.",
+          "grade": 0
+        },
+        {
+          "issue_id": 206,
+          "repo_full_name": "acme/ui-kit",
+          "title": "Add a database migration for user roles",
+          "labels": [
+            "good first issue",
+            "backend"
+          ],
+          "comments_count": 4,
+          "body": "The API needs a new table to store user roles and permissions.",
+          "grade": 0
+        },
+        {
+          "issue_id": 204,
+          "repo_full_name": "acme/ui-kit",
+          "title": "Document the grid props with examples",
+          "labels": [
+            "good first issue",
+            "docs"
+          ],
+          "comments_count": 1,
+          "body": "The Grid component story does not show the responsive columns prop in use.",
+          "grade": 2
+        },
+        {
+          "issue_id": 203,
+          "repo_full_name": "acme/ui-kit",
+          "title": "Type the select options as a generic",
+          "labels": [
+            "good first issue",
+            "typescript"
+          ],
+          "comments_count": 2,
+          "body": "SelectProps.options is typed as any[], which loses autocompletion for callers.",
+          "grade": 2
+        }
+      ]
+    },
+    {
+      "id": "go-cli",
+      "skills": "go, cli",
+      "language": "Go",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 304,
+          "repo_full_name": "acme/gotool",
+          "title": "Add a unit test for flag validation",
+          "labels": [
+            "good first issue",
+            "testing"
+          ],
+          "comments_count": 3,
+          "body": "parseFlags has no test for an empty required argument.",
+          "grade": 1
+        },
+        {
+          "issue_id": 306,
+          "repo_full_name": "acme/gotool",
+          "title": "Build a Kubernetes operator for the daemon",
+          "labels": [
+            "good first issue",
+            "integration"
+          ],
+          "comments_count": 5,
+          "body": "Deploy the tool on clusters with a controller that watches config maps.",
+          "grade": 0
+        },
+        {
+          "issue_id": 302,
+          "repo_full_name": "acme/gotool",
+          "title": "Clarify the help text of the sync command",
+          "labels": [
+            "good first issue",
+            "docs"
+          ],
+          "comments_count": 1,
+          "body": "The usage line for sync does not explain the --dry-run flag.",
+          "grade": 2
+        },
+        {
+          "issue_id": 305,
+          "repo_full_name": "acme/gotool",
+          "title": "Rename the internal cache package",
+          "labels": [
+            "good first issue",
+            "refactor"
+          ],
+          "comments_count": 4,
+          "body": "The cache package name clashes with the standard library and confuses contributors.",
+          "grade": 0
+        },
+        {
+          "issue_id": 301,
+          "repo_full_name": "acme/gotool",
+          "title": "Add a --json output flag to the list command",
+          "labels": [
+            "good first issue",
+            "cli"
+          ],
+          "comments_count": 2,
+          "body": "Scripts need machine-readable output. Add --json to list and print one JSON object per line.",
+          "grade": 3
+        },
+        {
+          "issue_id": 303,
+          "repo_full_name": "acme/gotool",
+          "title": "Add an example to the getting started guide",
+          "labels": [
+            "good first issue",
+            "docs"
+          ],
+          "comments_count": 2,
+          "body": "The README shows the tool but has no complete runnable example.",
+          "grade": 2
+        }
+      ]
+    },
+    {
+      "id": "rust-docs",
+      "skills": "rust, docs",
+      "language": "Rust",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 402,
+          "repo_full_name": "acme/rs-parse",
+          "title": "Fix spelling mistakes in the user guide",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 1,
+          "body": "The guide in docs/guide.md has several typos in the chapter about errors.",
+          "grade": 3
+        },
+        {
+          "issue_id": 403,
+          "repo_full_name": "acme/rs-parse",
+          "title": "Run cargo clippy and fix the small warnings",
+          "labels": [
+            "good first issue",
+            "cleanup"
+          ],
+          "comments_count": 2,
+          "body": "Clippy reports redundant clone calls and needless returns in src/lexer.rs.",
+          "grade": 2
+        },
+        {
+          "issue_id": 406,
+          "repo_full_name": "acme/rs-parse",
+          "title": "Implement a proc macro for the derive trait",
+          "labels": [
+            "good first issue",
+            "macros"
+          ],
+          "comments_count": 4,
+          "body": "Users ask for a derive macro that generates the visitor boilerplate.",
+          "grade": 0
+        },
+        {
+          "issue_id": 405,
+          "repo_full_name": "acme/rs-parse",
+          "title": "Speed up the parser with a custom allocator",
+          "labels": [
+            "good first issue",
+            "performance"
+          ],
+          "comments_count": 3,
+          "body": "Benchmarks show allocations dominate. Replace the default allocator in the hot path.",
+          "grade": 0
+        },
+        {
+          "issue_id": 404,
+          "repo_full_name": "acme/rs-parse",
+          "title": "Add a test for the integer overflow branch",
+          "labels": [
+            "good first issue",
+            "testing"
+          ],
+          "comments_count": 2,
+          "body": "parse_int has an overflow branch that is not covered by tests.",
+          "grade": 1
+        },
+        {
+          "issue_id": 401,
+          "repo_full_name": "acme/rs-parse",
+          "title": "Add a doc example for the Parser::new method",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 1,
+          "body": "Parser::new has a doc comment but no example, so docs.rs looks empty.",
+          "grade": 3
+        }
+      ]
+    },
+    {
+      "id": "python-tests-pytest",
+      "skills": "python, testing, pytest",
+      "language": "Python",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 504,
+          "repo_full_name": "acme/dates",
+          "title": "Mention pytest in the contributing guide",
+          "labels": [
+            "good first issue",
+            "docs"
+          ],
+          "comments_count": 1,
+          "body": "The contributing guide says run tests but does not show the pytest command.",
+          "grade": 1
+        },
+        {
+          "issue_id": 505,
+          "repo_full_name": "acme/dates",
+          "title": "Replace the ORM with raw SQL queries",
+          "labels": [
+            "good first issue",
+            "database"
+          ],
+          "comments_count": 5,
+          "body": "The project should drop its ORM and use psycopg directly everywhere.",
+          "grade": 0
+        },
+        {
+          "issue_id": 502,
+          "repo_full_name": "acme/dates",
+          "title": "Convert repeated setup into a pytest fixture",
+          "labels": [
+            "good first issue",
+            "refactor"
+          ],
+          "comments_count": 2,
+          "body": "Several tests build the same sample calendar dict by hand.",
+          "grade": 3
+        },
+        {
+          "issue_id": 506,
+          "repo_full_name": "acme/dates",
+          "title": "Add a Docker Compose file for local Postgres",
+          "labels": [
+            "good first issue",
+            "devops"
+          ],
+          "comments_count": 3,
+          "body": "Developers need a docker compose service to run Postgres on their machine.",
+          "grade": 0
+        },
+        {
+          "issue_id": 501,
+          "repo_full_name": "acme/dates",
+          "title": "Add a test for leap year parsing",
+          "labels": [
+            "good first issue",
+            "testing"
+          ],
+          "comments_count": 1,
+          "body": "parse_date('2024-02-29') works but there is no test that keeps it working.",
+          "grade": 3
+        },
+        {
+          "issue_id": 503,
+          "repo_full_name": "acme/dates",
+          "title": "Make a flaky test deterministic",
+          "labels": [
+            "good first issue",
+            "testing"
+          ],
+          "comments_count": 2,
+          "body": "test_today_uses_utc depends on the machine timezone and fails in CI.",
+          "grade": 2
+        }
+      ]
+    },
+    {
+      "id": "css-accessibility",
+      "skills": "css, html, accessibility",
+      "language": "CSS",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 606,
+          "repo_full_name": "acme/docs-site",
+          "title": "Add screenshots to the home page",
+          "labels": [
+            "good first issue",
+            "content"
+          ],
+          "comments_count": 1,
+          "body": "Show the dashboard with a few product screenshots.",
+          "grade": 0
+        },
+        {
+          "issue_id": 603,
+          "repo_full_name": "acme/docs-site",
+          "title": "Add a skip to content link",
+          "labels": [
+            "good first issue",
+            "accessibility"
+          ],
+          "comments_count": 1,
+          "body": "Keyboard users must tab through the whole nav on every page.",
+          "grade": 2
+        },
+        {
+          "issue_id": 604,
+          "repo_full_name": "acme/docs-site",
+          "title": "Translate the sidebar headings",
+          "labels": [
+            "good first issue",
+            "i18n"
+          ],
+          "comments_count": 2,
+          "body": "The sidebar headings are hardcoded in English.",
+          "grade": 1
+        },
+        {
+          "issue_id": 605,
+          "repo_full_name": "acme/docs-site",
+          "title": "Replace the build script with a bundler",
+          "labels": [
+            "good first issue",
+            "tooling"
+          ],
+          "comments_count": 4,
+          "body": "The site build uses an old script and should move to Vite.",
+          "grade": 0
+        },
+        {
+          "issue_id": 602,
+          "repo_full_name": "acme/docs-site",
+          "title": "Fix low contrast in the footer text",
+          "labels": [
+            "good first issue",
+            "css"
+          ],
+          "comments_count": 2,
+          "body": "The footer gray on white has a contrast ratio below 4.5:1.",
+          "grade": 3
+        },
+        {
+          "issue_id": 601,
+          "repo_full_name": "acme/docs-site",
+          "title": "Add a visible focus outline to links",
+          "labels": [
+            "good first issue",
+            "accessibility"
+          ],
+          "comments_count": 1,
+          "body": "Links have outline: none, so keyboard users cannot see where they are.",
+          "grade": 3
+        }
+      ]
+    },
+    {
+      "id": "sql-postgres",
+      "skills": "sql, postgres, database",
+      "language": "Python",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 705,
+          "repo_full_name": "acme/shop",
+          "title": "Add OAuth login to the admin panel",
+          "labels": [
+            "good first issue",
+            "auth"
+          ],
+          "comments_count": 4,
+          "body": "Add Google OAuth so admins can sign in without a password.",
+          "grade": 0
+        },
+        {
+          "issue_id": 704,
+          "repo_full_name": "acme/shop",
+          "title": "Tune the connection pool size",
+          "labels": [
+            "good first issue",
+            "performance"
+          ],
+          "comments_count": 3,
+          "body": "Under load the pool runs out of connections. We need to choose pool size and timeout.",
+          "grade": 1
+        },
+        {
+          "issue_id": 701,
+          "repo_full_name": "acme/shop",
+          "title": "Add an index on orders.created_at",
+          "labels": [
+            "good first issue",
+            "database"
+          ],
+          "comments_count": 1,
+          "body": "The monthly report scans the whole orders table. Add a migration with an index.",
+          "grade": 3
+        },
+        {
+          "issue_id": 703,
+          "repo_full_name": "acme/shop",
+          "title": "Add an SQL example to the reporting docs",
+          "labels": [
+            "good first issue",
+            "docs"
+          ],
+          "comments_count": 2,
+          "body": "The docs explain reports but show no SQL query example.",
+          "grade": 2
+        },
+        {
+          "issue_id": 706,
+          "repo_full_name": "acme/shop",
+          "title": "Draw a revenue chart on the dashboard",
+          "labels": [
+            "good first issue",
+            "frontend"
+          ],
+          "comments_count": 2,
+          "body": "Charts are hardcoded; use real data.",
+          "grade": 0
+        },
+        {
+          "issue_id": 702,
+          "repo_full_name": "acme/shop",
+          "title": "Fix the typo in the orders migration",
+          "labels": [
+            "good first issue",
+            "database"
+          ],
+          "comments_count": 1,
+          "body": "The migration creates a column named custmer_id instead of customer_id.",
+          "grade": 2
+        }
+      ]
+    },
+    {
+      "id": "github-actions-ci",
+      "skills": "ci, github-actions, docker",
+      "language": "Python",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 806,
+          "repo_full_name": "acme/service",
+          "title": "Add payment webhooks",
+          "labels": [
+            "good first issue",
+            "feature"
+          ],
+          "comments_count": 3,
+          "body": "Stripe webhooks should update the subscription status.",
+          "grade": 0
+        },
+        {
+          "issue_id": 803,
+          "repo_full_name": "acme/service",
+          "title": "Add a release workflow triggered by tags",
+          "labels": [
+            "good first issue",
+            "ci"
+          ],
+          "comments_count": 2,
+          "body": "Publishing a wheel is done by hand. Add a GitHub Actions workflow for v* tags.",
+          "grade": 2
+        },
+        {
+          "issue_id": 804,
+          "repo_full_name": "acme/service",
+          "title": "Add the CI status badge to the README",
+          "labels": [
+            "good first issue",
+            "docs"
+          ],
+          "comments_count": 1,
+          "body": "Readers cannot see the build status from the README.",
+          "grade": 1
+        },
+        {
+          "issue_id": 805,
+          "repo_full_name": "acme/service",
+          "title": "Rewrite the HTTP layer with a new framework",
+          "labels": [
+            "good first issue",
+            "core"
+          ],
+          "comments_count": 5,
+          "body": "Move the API from the current framework to a new one.",
+          "grade": 0
+        },
+        {
+          "issue_id": 802,
+          "repo_full_name": "acme/service",
+          "title": "Use a multi-stage build in the Dockerfile",
+          "labels": [
+            "good first issue",
+            "docker"
+          ],
+          "comments_count": 2,
+          "body": "The image includes build tools. Split build and runtime stages to shrink it.",
+          "grade": 3
+        },
+        {
+          "issue_id": 801,
+          "repo_full_name": "acme/service",
+          "title": "Cache Python dependencies in CI",
+          "labels": [
+            "good first issue",
+            "ci"
+          ],
+          "comments_count": 1,
+          "body": "The test workflow installs dependencies every run. Enable the pip cache in actions/setup-python.",
+          "grade": 3
+        }
+      ]
+    },
+    {
+      "id": "javascript-beginners",
+      "skills": "javascript, html, css",
+      "language": "JavaScript",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 901,
+          "repo_full_name": "acme/todo-web",
+          "title": "Disable the Add button when the input is empty",
+          "labels": [
+            "good first issue",
+            "javascript"
+          ],
+          "comments_count": 1,
+          "body": "Clicking Add with an empty input creates blank tasks.",
+          "grade": 3
+        },
+        {
+          "issue_id": 905,
+          "repo_full_name": "acme/todo-web",
+          "title": "Integrate a payment provider",
+          "labels": [
+            "good first issue",
+            "feature"
+          ],
+          "comments_count": 3,
+          "body": "Add checkout with a payment provider.",
+          "grade": 0
+        },
+        {
+          "issue_id": 904,
+          "repo_full_name": "acme/todo-web",
+          "title": "Convert the project to TypeScript",
+          "labels": [
+            "good first issue",
+            "tooling"
+          ],
+          "comments_count": 4,
+          "body": "Migrate all files to TypeScript with strict mode.",
+          "grade": 1
+        },
+        {
+          "issue_id": 906,
+          "repo_full_name": "acme/todo-web",
+          "title": "Write a WebGL shader for the background",
+          "labels": [
+            "good first issue",
+            "graphics"
+          ],
+          "comments_count": 2,
+          "body": "Replace the CSS background with an animated shader.",
+          "grade": 0
+        },
+        {
+          "issue_id": 903,
+          "repo_full_name": "acme/todo-web",
+          "title": "Add a CSS example to the README",
+          "labels": [
+            "good first issue",
+            "docs"
+          ],
+          "comments_count": 1,
+          "body": "The README shows JS but no CSS",
+          "grade": 2
+        },
+        {
+          "issue_id": 902,
+          "repo_full_name": "acme/todo-web",
+          "title": "Show a validation message under the form",
+          "labels": [
+            "good first issue",
+            "html"
+          ],
+          "comments_count": 2,
+          "body": "There is no feedback when the form has errors. Add a small text element.",
+          "grade": 3
+        }
+      ]
+    },
+    {
+      "id": "java-spring",
+      "skills": "java, spring, junit",
+      "language": "Java",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 1001,
+          "repo_full_name": "acme/books-api",
+          "title": "Add a JUnit test for BookService.findByIsbn",
+          "labels": [
+            "good first issue",
+            "testing"
+          ],
+          "comments_count": 1,
+          "body": "The method has no tests for an unknown ISBN.",
+          "grade": 3
+        },
+        {
+          "issue_id": 1002,
+          "repo_full_name": "acme/books-api",
+          "title": "Add Javadoc to the BookController endpoints",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 2,
+          "body": "The controller methods have no docs, and the OpenAPI page is empty.",
+          "grade": 2
+        },
+        {
+          "issue_id": 1006,
+          "repo_full_name": "acme/books-api",
+          "title": "Build a Flutter client for the API",
+          "labels": [
+            "good first issue",
+            "mobile"
+          ],
+          "comments_count": 3,
+          "body": "Create a mobile app that lists the books.",
+          "grade": 0
+        },
+        {
+          "issue_id": 1003,
+          "repo_full_name": "acme/books-api",
+          "title": "Fix a typo in the Spring guide",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 1,
+          "body": "The guide says @RestContoller instead of @RestController.",
+          "grade": 2
+        },
+        {
+          "issue_id": 1005,
+          "repo_full_name": "acme/books-api",
+          "title": "Refactor the security configuration",
+          "labels": [
+            "good first issue",
+            "security"
+          ],
+          "comments_count": 4,
+          "body": "Split the security config into multiple filter chains.",
+          "grade": 0
+        },
+        {
+          "issue_id": 1004,
+          "repo_full_name": "acme/books-api",
+          "title": "Upgrade the Spring Boot parent version",
+          "labels": [
+            "good first issue",
+            "dependencies"
+          ],
+          "comments_count": 2,
+          "body": "Bump the parent from 3.3 to the latest 3.x release.",
+          "grade": 1
+        }
+      ]
+    },
+    {
+      "id": "python-ml-data",
+      "skills": "python, pandas, data",
+      "language": "Python",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 1105,
+          "repo_full_name": "acme/datanotes",
+          "title": "Add a web dashboard for the reports",
+          "labels": [
+            "good first issue",
+            "frontend"
+          ],
+          "comments_count": 2,
+          "body": "A React page should show the reports as charts.",
+          "grade": 0
+        },
+        {
+          "issue_id": 1106,
+          "repo_full_name": "acme/datanotes",
+          "title": "Set up a GPU training cluster",
+          "labels": [
+            "good first issue",
+            "ml"
+          ],
+          "comments_count": 4,
+          "body": "Distribute model training across multiple GPUs.",
+          "grade": 0
+        },
+        {
+          "issue_id": 1104,
+          "repo_full_name": "acme/datanotes",
+          "title": "Fix a typo in the quickstart",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 1,
+          "body": "The quickstart says pd.read_cvs instead of pd.read_csv.",
+          "grade": 1
+        },
+        {
+          "issue_id": 1102,
+          "repo_full_name": "acme/datanotes",
+          "title": "Add a pandas example notebook",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 2,
+          "body": "Users ask how to use the library with pandas. Add a small notebook under examples/.",
+          "grade": 3
+        },
+        {
+          "issue_id": 1103,
+          "repo_full_name": "acme/datanotes",
+          "title": "Add type hints to the dataframe helpers",
+          "labels": [
+            "good first issue",
+            "typing"
+          ],
+          "comments_count": 2,
+          "body": "The helpers in datanotes/frames.py do not declare pandas types.",
+          "grade": 2
+        },
+        {
+          "issue_id": 1101,
+          "repo_full_name": "acme/datanotes",
+          "title": "Fix the CSV loader when a column is empty",
+          "labels": [
+            "good first issue",
+            "bug"
+          ],
+          "comments_count": 1,
+          "body": "load_csv crashes with KeyError when a column contains only empty values.",
+          "grade": 3
+        }
+      ]
+    },
+    {
+      "id": "fastapi-openapi-docs",
+      "skills": "python, fastapi, openapi, docs",
+      "language": "Python",
+      "limit": 3,
+      "candidates": [
+        {
+          "issue_id": 1206,
+          "repo_full_name": "acme/notes-api",
+          "title": "Add a background job queue with Redis",
+          "labels": [
+            "good first issue",
+            "backend"
+          ],
+          "comments_count": 3,
+          "body": "Send reminder emails through a worker queue.",
+          "grade": 0
+        },
+        {
+          "issue_id": 1201,
+          "repo_full_name": "acme/notes-api",
+          "title": "Document 404 and 422 responses in the OpenAPI schema",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 1,
+          "body": "The FastAPI routes return error models, but the OpenAPI page does not list them.",
+          "grade": 3
+        },
+        {
+          "issue_id": 1202,
+          "repo_full_name": "acme/notes-api",
+          "title": "Add examples to the Pydantic models",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 2,
+          "body": "The request models have no example values in the schema.",
+          "grade": 3
+        },
+        {
+          "issue_id": 1205,
+          "repo_full_name": "acme/notes-api",
+          "title": "Migrate the database from SQLite to Postgres",
+          "labels": [
+            "good first issue",
+            "database"
+          ],
+          "comments_count": 4,
+          "body": "The production database should move to Postgres.",
+          "grade": 0
+        },
+        {
+          "issue_id": 1204,
+          "repo_full_name": "acme/notes-api",
+          "title": "Add a CLI client for the notes endpoints",
+          "labels": [
+            "good first issue",
+            "cli"
+          ],
+          "comments_count": 2,
+          "body": "A small typer command to create and list notes.",
+          "grade": 1
+        },
+        {
+          "issue_id": 1203,
+          "repo_full_name": "acme/notes-api",
+          "title": "Fix a typo in the README",
+          "labels": [
+            "good first issue",
+            "documentation"
+          ],
+          "comments_count": 1,
+          "body": "The README says uvcorn instead of uvicorn.",
+          "grade": 2
+        }
+      ]
+    }
+  ]
+}

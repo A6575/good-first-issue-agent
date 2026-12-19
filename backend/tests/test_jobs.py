@@ -8,7 +8,7 @@ from app.db.engine import SqliteBackend, create_engine_for, init_db
 from app.db.models import JobBudget
 from app.jobs.refresh_issues import build_snapshot, collect_issues, write_snapshot
 from app.services import agent as agent_module
-from app.services.agent import explain_bilingual
+from app.services.agent import BilingualReason, BilingualReasons, explain_bilingual
 from app.services.github_client import FixtureGitHubSource, IssueItem
 from app.services.llm_client import NullClient
 
@@ -72,11 +72,13 @@ async def test_bilingual_batches_charge_one_call_per_batch(
 ) -> None:
     prompts: list[str] = []
 
-    async def fake_call(prompt: str) -> str:
+    async def fake_call(prompt: str, output_model, *, usage_out=None):
         prompts.append(prompt)
         ids = [1, 2, 3, 4] if len(prompts) == 1 else [5]
-        return json.dumps(
-            [{"issue_id": i, "why": "es", "why_en": "en"} for i in ids]
+        return BilingualReasons(
+            recommendations=[
+                BilingualReason(issue_id=i, why="es", why_en="en") for i in ids
+            ]
         )
 
     monkeypatch.setattr(agent_module, "_call_agent", fake_call)
