@@ -111,3 +111,25 @@ async def test_query_key_separates_searches(engine: Engine) -> None:
     assert github.calls == 2
     assert other.from_cache is False
     assert same.from_cache is True
+
+
+@pytest.mark.asyncio
+async def test_get_repo_persists_across_instances_and_expires(engine: Engine) -> None:
+    github = CountingSource()
+    clock = Clock()
+    cold_instance = CachedIssueSource(github, session_factory(engine), ttl_hours=6, clock=clock)
+    first = await cold_instance.get_repo("example/fastapi-kit")
+
+    # Simulate a fresh serverless instance (empty in-memory cache).
+    next_instance = CachedIssueSource(github, session_factory(engine), ttl_hours=6, clock=clock)
+    second = await next_instance.get_repo("example/fastapi-kit")
+
+    assert github.repo_calls == 1
+    assert first is not None and second is not None
+    assert second.full_name == first.full_name
+    assert second.stargazers_count == first.stargazers_count
+
+    clock.now = clock.now + timedelta(hours=7)
+    refreshed = await next_instance.get_repo("example/fastapi-kit")
+    assert github.repo_calls == 2
+    assert refreshed is not None

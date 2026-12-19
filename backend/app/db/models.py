@@ -65,3 +65,15 @@ class HttpETag(SQLModel, table=True):
     url: str = Field(primary_key=True)
     etag: str
     fetched_at: datetime = Field(default_factory=utcnow)
+
+
+class RepoCache(SQLModel, table=True):
+    """Cached repository metadata so cold starts avoid redundant GitHub calls."""
+
+    full_name: str = Field(primary_key=True)
+    html_url: str = ""
+    language: str = ""
+    pushed_at: datetime | None = None
+    archived: bool = False
+    stargazers_count: int = 0
+    fetched_at: datetime = Field(default_factory=utcnow)

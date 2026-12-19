@@ -12,6 +12,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 from collections.abc import Callable
 from typing import Any, Literal
 
@@ -178,6 +179,15 @@ class Recommendation(BaseModel):
     updated_at: str | None = None
 
 
+class ResponseMeta(BaseModel):
+    """Lightweight observability metadata for the UI trace panel."""
+
+    latency_ms: int = 0
+    repos_checked: int = 0
+    cache_hits: int = 0
+    provider: str = "rules"
+
+
 class RecommendResponse(BaseModel):
     recommendations: list[Recommendation] = Field(default_factory=list)
     source: str = "rules"
@@ -187,6 +197,7 @@ class RecommendResponse(BaseModel):
     # Why some reasons come from the rules: budget, no_llm, rate_limit,
     # parse_error, llm_error. None when the agent wrote every reason.
     fallback_reason: str | None = None
+    meta: ResponseMeta | None = None
 
 
 class Services(BaseModel):
@@ -270,6 +281,7 @@ async def _pick(
     min_stars: int | None = None,
     max_stars: int | None = None,
     sort: SortOption = "relevance",
+    checked_repos: set[str] | None = None,
 ) -> list[tuple[IssueItem, int]]:
     result = await source.search_issues(
         language=language, keywords=keywords, limit=max(limit * 4, 10)
@@ -277,6 +289,8 @@ async def _pick(
     items = result.items
     names = list(dict.fromkeys(i.repo_full_name for i in items if i.repo_full_name))
     names = names[:MAX_REPOS_TO_CHECK]
+    if checked_repos is not None:
+        checked_repos.update(names)
     repos = await asyncio.gather(*(source.get_repo(name) for name in names))
     by_name = dict(zip(names, repos, strict=False))
 
@@ -303,6 +317,7 @@ async def _candidates(
     min_stars: int | None = None,
     max_stars: int | None = None,
     sort: SortOption = "relevance",
+    checked_repos: set[str] | None = None,
 ) -> list[tuple[IssueItem, int]]:
     """Search by topics and, if nothing is left, retry with the language only."""
     picked = await _pick(
@@ -313,6 +328,7 @@ async def _candidates(
         min_stars=min_stars,
         max_stars=max_stars,
         sort=sort,
+        checked_repos=checked_repos,
     )
     if not picked and keywords:
         picked = await _pick(
@@ -323,6 +339,7 @@ async def _candidates(
             min_stars=min_stars,
             max_stars=max_stars,
             sort=sort,
+            checked_repos=checked_repos,
         )
     return picked
 
@@ -520,15 +537,22 @@ async def _call_agent(prompt: str) -> str:
 
 async def _call_llm_or_agent(prompt: str, llm: LLMClient) -> str:
     """Try Strands/Gemini first; fall back to OpenRouter when configured."""
+    text, _ = await _call_llm_with_provider(prompt, llm)
+    return text
+
+
+async def _call_llm_with_provider(prompt: str, llm: LLMClient) -> tuple[str, str]:
+    """Return `(reply_text, provider_name)` after applying primary/fallback logic."""
     secondary = getattr(llm, "secondary", None)
     try:
         if llm.name == "openrouter" and secondary is None:
-            return await llm.complete(prompt, system=SYSTEM_PROMPT)
-        return await _call_agent(prompt)
+            return await llm.complete(prompt, system=SYSTEM_PROMPT), "openrouter"
+        return await _call_agent(prompt), getattr(llm, "name", "gemini") or "gemini"
     except LLMError as exc:
         if secondary is not None:
             log.warning("primary agent failed (%s); trying fallback provider", exc)
-            return await secondary.complete(prompt, system=SYSTEM_PROMPT)
+            reply = await secondary.complete(prompt, system=SYSTEM_PROMPT)
+            return reply, getattr(secondary, "name", "openrouter") or "openrouter"
         raise
 
 
@@ -540,6 +564,7 @@ async def explain_with_agent(
     *,
     consume: Callable[[], None] | None = None,
     refund: Callable[[], None] | None = None,
+    provider_out: dict[str, str] | None = None,
 ) -> tuple[dict[int, str], str | None]:
     """Ask Strands for the explanations. Raise `LLMError` so the caller degrades.
 
@@ -552,11 +577,15 @@ async def explain_with_agent(
     if consume is not None:
         await asyncio.to_thread(consume)
     try:
-        reply = await _call_llm_or_agent(_build_prompt(items, skills, locale), llm)
+        reply, provider = await _call_llm_with_provider(
+            _build_prompt(items, skills, locale), llm
+        )
     except LLMError:
         if refund is not None:
             await asyncio.to_thread(refund)
         raise
+    if provider_out is not None:
+        provider_out["name"] = provider
     whys = _parse_reply(reply)
     picked = _pick_locale(whys, locale)
     reason: str | None = None
@@ -658,11 +687,13 @@ def _store_explanations(
 
 
 async def recommend(req: RecommendRequest, services: Services) -> RecommendResponse:
+    started = time.perf_counter()
     skills = normalize_skills(req.skills)
     shash = skills_hash(skills)
     locale: Locale = req.locale
     limit = max(1, min(req.limit, 5))
 
+    checked_repos: set[str] = set()
     topics = topics_from_skills(skills, req.language)
     keywords = list(dict.fromkeys([*(req.keywords or []), *topics]))
     picked = await _candidates(
@@ -673,6 +704,7 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
         min_stars=req.min_stars,
         max_stars=req.max_stars,
         sort=req.sort,
+        checked_repos=checked_repos,
     )
     items = [item for item, _ in picked]
     stars_by_id = {item.issue_id: stars for item, stars in picked}
@@ -684,6 +716,7 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
 
     used_rules = False
     fallback_reason: str | None = None
+    provider_info: dict[str, str] = {}
     if missing:
         fresh: dict[int, str] = {}
         try:
@@ -699,6 +732,7 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
                 locale,
                 consume=services.budget.consume,
                 refund=getattr(services.budget, "refund", None),
+                provider_out=provider_info,
             )
             fallback_reason = parse_reason
         except DailyBudgetExceeded as exc:
@@ -743,6 +777,12 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
         )
 
     source = "rules" if used_rules else ("cache" if not missing else "agent")
+    provider = (
+        "rules"
+        if used_rules
+        else ("cache" if not missing else provider_info.get("name", "agent"))
+    )
+    latency_ms = max(0, int((time.perf_counter() - started) * 1000))
     budget_left = await asyncio.to_thread(services.budget.remaining)
     return RecommendResponse(
         recommendations=recommendations,
@@ -750,4 +790,10 @@ async def recommend(req: RecommendRequest, services: Services) -> RecommendRespo
         stale=used_rules or not recommendations,
         budget_left=budget_left,
         fallback_reason=fallback_reason,
+        meta=ResponseMeta(
+            latency_ms=latency_ms,
+            repos_checked=len(checked_repos),
+            cache_hits=len(cached_ids),
+            provider=provider,
+        ),
     )
