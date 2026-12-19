@@ -390,3 +390,8 @@ async def test_recommend_filters_by_stars_and_sorts(services: Services) -> None:
         RecommendRequest(skills="python", sort="recent", limit=3), svc
     )
     assert [r.issue_id for r in by_recent.recommendations] == [3, 1, 2]
+    assert by_recent.meta is not None
+    assert by_recent.meta.repos_checked == 3
+    assert by_recent.meta.cache_hits == 0
+    assert by_recent.meta.provider == "rules"
+    assert by_recent.meta.latency_ms >= 0

@@ -456,6 +456,65 @@ body {
   border-color: var(--accent-dim);
 }
 
+/* --- observability trace --- */
+.trace {
+  margin-block: 0 0.75rem;
+  background-color: var(--panel);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.trace[hidden] {
+  display: none;
+}
+
+.trace > summary {
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.trace > summary::-webkit-details-marker {
+  display: none;
+}
+
+.trace > summary:hover {
+  color: var(--text);
+}
+
+.trace__summary-meta {
+  color: var(--accent);
+}
+
+.trace__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0;
+  padding: 0.55rem 0.75rem 0.65rem;
+  border-block-start: 1px dashed var(--line);
+}
+
+.trace__item {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.trace__item dt {
+  color: var(--muted);
+}
+
+.trace__item dd {
+  margin: 0;
+  color: var(--text);
+}
+
 .card__actions {
   display: flex;
   flex-wrap: wrap;
