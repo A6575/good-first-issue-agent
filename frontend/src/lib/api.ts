@@ -19,6 +19,8 @@ export type Recommendation = {
   /** English reason, only present in the nightly snapshot. */
   why_en?: string;
   from_cache: boolean;
+  stargazers_count?: number;
+  updated_at?: string | null;
 };
 
 export type FallbackReason =
@@ -53,11 +55,34 @@ export type Snapshot = RecommendResponse & { generated_at?: string };
 
 export type Locale = "es" | "en";
 
+export type SortOption = "relevance" | "recent" | "fewest_comments";
+export type StarRange = "" | "small" | "medium" | "large";
+
+export function starRangeBounds(range: StarRange): {
+  min_stars?: number;
+  max_stars?: number;
+} {
+  switch (range) {
+    case "small":
+      return { max_stars: 500 };
+    case "medium":
+      return { min_stars: 500, max_stars: 5000 };
+    case "large":
+      return { min_stars: 5000 };
+    default:
+      return {};
+  }
+}
+
 export type RecommendPayload = {
   skills: string;
   language?: string | null;
+  keywords?: string[] | null;
   limit?: number;
   locale?: Locale;
+  min_stars?: number | null;
+  max_stars?: number | null;
+  sort?: SortOption;
 };
 
 export class ApiError extends Error {
