@@ -284,6 +284,17 @@ quota), `503` with `Retry-After` when GitHub fails.
 - CORS is an exact origin list, lowercase, no trailing slash.
 - `.env` files are ignored; `gitleaks` scans the full history on every push.
 
+## Contributing templates
+
+All issues must use the forms in `.github/ISSUE_TEMPLATE/` (Bug report,
+Feature request or Question). Blank issues are disabled, so GitHub asks for
+the required fields before it accepts the issue.
+
+Pull requests must follow `.github/pull_request_template.md`: the sections
+`What changes`, `Why` and `How to test`, plus the full checklist. The
+`pr-check` workflow validates this structure on every pull request. It runs
+next to the existing CI jobs (`build` and `gitleaks`) and does not replace them.
+
 ## Stack
 
 FastAPI · SQLModel · Strands Agents · Gemini Flash-Lite · MCP · Neon Postgres ·
