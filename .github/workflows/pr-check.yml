@@ -1,0 +1,56 @@
+name: pr-check
+
+# Checks that a pull request follows the template.
+# It does not replace CI: build and gitleaks still run on every pull request.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  template:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate pull request structure
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'EOF'
+          import os, re, sys
+
+          title = (os.environ.get("PR_TITLE") or "").strip()
+          body = os.environ.get("PR_BODY") or ""
+          errors = []
+
+          if len(title) < 10:
+              errors.append("Title must describe the change (at least 10 characters).")
+
+          for heading in ("What changes", "Why", "How to test"):
+              pattern = r"^##\s+" + re.escape(heading) + r"\s*$"
+              if not re.search(pattern, body, re.IGNORECASE | re.MULTILINE):
+                  errors.append(f"Missing section: ## {heading}")
+
+          match = re.search(r"^##\s+Checklist\s*$(.*)", body, re.IGNORECASE | re.MULTILINE | re.DOTALL)
+          if not match:
+              errors.append("Missing section: ## Checklist")
+          else:
+              checklist = match.group(1)
+              checked = len(re.findall(r"^\s*-\s*\[[xX]\]", checklist, re.MULTILINE))
+              unchecked = len(re.findall(r"^\s*-\s*\[\s\]", checklist, re.MULTILINE))
+              if checked < 3:
+                  errors.append("All checklist items must be checked.")
+              if unchecked > 0:
+                  errors.append("Some checklist items are not checked.")
+
+          if errors:
+              print("PR structure check failed:")
+              for item in errors:
+                  print(f"- {item}")
+              sys.exit(1)
+
+          print("PR structure is valid.")
+          EOF
